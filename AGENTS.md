@@ -159,6 +159,10 @@ WifiInfo MAC/SSID/BSSID、LocationManager 定位、MediaDrm deviceUniqueId，以
 每用户指纹存 `<userDir>/fake/fingerprint.properties`（MULTI 持久化，START_UP 每次启动重新生成）。
 native 侧 `__system_property_get` 同步 hook（ro.serialno 等，`nativeSetFakeProperty` 下发）。
 文件 mtime 伪装：`ratel_set_fake_mtime`（apk/lib 目录，stat/lstat/fstatat 命中返回加偏移）。
+网络/文件/大小伪装：VPN 痕迹隐藏（NetworkCapabilities / IConnectivityManager /
+NetworkInterface.getAll）、LinuxFileFake 子集（boot_id / 网卡地址 / soc serial 重定向）、
+SdcardFake（/sdcard、/storage/emulated/0、/mnt/sdcard → 每用户 `<userDir>/sdcard/`）、
+SizeFake（ActivityManager.getMemoryInfo 内存总量、Os.statvfs f_blocks 偏移）。
 
 ### 云端热发（hotModule.url）
 
@@ -295,6 +299,9 @@ aarch64 无法运行验证（QEMU 不支持），运行时验证靠 CI x86_64 �
 
 ### 构建链 / Gradle
 
+- toolchain `processResources` 把跨项目 build 目录（runtime.dex 等）当资源直连时，Gradle
+  可能按 VFS 快照判定 UP-TO-DATE，jar 里留下旧 runtime.dex（实测踩到）——已改为
+  `outputs.upToDateWhen { false }` 强制每次执行。
 - Gradle 9.7 移除 AGP 8.x 的 internal API（InternalProblems）——AGP 8.x 全系不可用，须 AGP 9+。
 - DFM（dynamic-feature）applicationId 解析 `Collection is empty`：AGP 8.7.3 与 9.4 均在
   （Gradle 9 组合 bug），待上游修复；config splits 不受影响。

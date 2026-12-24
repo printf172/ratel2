@@ -57,8 +57,37 @@ public class Main extends RatelModule {
                         activity.getApplicationInfo().sourceDir).lastModified());
                 Log.i(TAG, "venv-src=" + activity.getApplicationInfo().sourceDir);
                 Log.i(TAG, "venv-bootid=" + readBootId());
+                sdcard();
+                size(activity);
             }
         });
+    }
+
+    /** SdcardFake：/sdcard 被重定向到每用户目录（marker 隔离验证）。 */
+    private static void sdcard() {
+        try {
+            File f = new File("/sdcard/ratel-venv-sdcard.txt");
+            String before = read(f);
+            Log.i(TAG, "venv-sdcard-before=[" + before + "]");
+            write(f, before + "<" + VirtualEnv.currentUser() + ">");
+            Log.i(TAG, "venv-sdcard-after=[" + before + "<" + VirtualEnv.currentUser() + ">]");
+        } catch (Throwable t) {
+            Log.i(TAG, "venv-sdcard-err=" + t);
+        }
+    }
+
+    /** SizeFake：内存总量 / statvfs 块数（每用户偏移）。 */
+    private static void size(Activity activity) {
+        try {
+            android.app.ActivityManager am = (android.app.ActivityManager)
+                    activity.getSystemService(android.content.Context.ACTIVITY_SERVICE);
+            android.app.ActivityManager.MemoryInfo mi = new android.app.ActivityManager.MemoryInfo();
+            am.getMemoryInfo(mi);
+            Log.i(TAG, "venv-mem=" + mi.totalMem);
+            Log.i(TAG, "venv-blocks=" + new android.os.StatFs("/data").getBlockCount());
+        } catch (Throwable t) {
+            Log.i(TAG, "venv-size-err=" + t);
+        }
     }
 
     /** 文件特征伪装（envmock LinuxFileFake）：/proc boot_id 被重定向到假文件。 */

@@ -21,6 +21,8 @@
   - apk/lib 文件 mtime 伪装（native stat hook，每用户偏移）
   - VPN 隐藏（NetworkCapabilities / IConnectivityManager / NetworkInterface.getAll）+
     LinuxFileFake 子集（boot_id / 网卡地址 / soc serial 重定向）
+  - SdcardFake（/sdcard、/storage/emulated/0、/mnt/sdcard 每用户隔离）+ SizeFake
+    （ActivityManager.getMemoryInfo 内存总量、Os.statvfs f_blocks 偏移）
   - 验证：`e2eVenv`（指纹已伪装/跨用户不同/同用户稳定/定位/native 属性）
 - **群控控制通道 + manager app**（P3）
   - 受管 app 注入 `content://<pkg>.ratel.control` provider（1.x AIDL 方法集）+ `com.ratel.managed` meta-data
@@ -49,4 +51,7 @@
   - 验证：`e2eSuperAppium`
 - **验证矩阵**：API 37 模拟器全套 e2e 通过；API 33 模拟器全套 e2e 通过
   （e2e / e2eVenv / e2eHot / e2eCtl / e2eXposed / e2eRposed / e2eManager）
-- **已知未恢复**（详见 docs/restore-1x-features.md §8）：SdcardFake/SizeFake 等；证书写入管理。
+- **构建链修复**：toolchain `processResources` 跨项目 build 产物 VFS 快照可能判 UP-TO-DATE
+  （jar 内嵌旧 runtime.dex）→ `outputs.upToDateWhen { false }` 强制每次执行；e2e 轮询加固
+- **已知未恢复**（详见 docs/restore-1x-features.md §8）：证书写入管理（设备端 fake signature
+  写入；只读展示已恢复）。

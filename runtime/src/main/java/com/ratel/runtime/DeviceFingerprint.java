@@ -33,6 +33,8 @@ final class DeviceFingerprint {
     long elapsedRealtimeDiff;
     long installTimeOffset;
     String bootId;
+    long memoryDiff;
+    long blockDiff;
 
     private DeviceFingerprint() {
     }
@@ -88,6 +90,12 @@ final class DeviceFingerprint {
         if (fp.bootId == null) {
             fp.bootId = java.util.UUID.randomUUID().toString();
         }
+        String memStr = p.getProperty("memoryDiff");
+        fp.memoryDiff = memStr == null
+                ? (Math.abs(fp.androidId.hashCode()) % 500_000_000L) - 250_000_000L : parseLong(memStr);
+        String blkStr = p.getProperty("blockDiff");
+        fp.blockDiff = blkStr == null
+                ? (Math.abs(fp.androidId.hashCode() / 11) % 2048) - 1024 : parseLong(blkStr);
         if (fp.imei == null || fp.serial == null || fp.androidId == null) {
             return null;
         }
@@ -119,6 +127,8 @@ final class DeviceFingerprint {
             p.setProperty("elapsedRealtimeDiff", String.valueOf(fp.elapsedRealtimeDiff));
             p.setProperty("installTimeOffset", String.valueOf(fp.installTimeOffset));
             p.setProperty("bootId", fp.bootId);
+            p.setProperty("memoryDiff", String.valueOf(fp.memoryDiff));
+            p.setProperty("blockDiff", String.valueOf(fp.blockDiff));
             try (FileOutputStream out = new FileOutputStream(file)) {
                 p.store(out, "ratel device fingerprint");
             }
@@ -150,6 +160,8 @@ final class DeviceFingerprint {
         // 安装时间偏移（0~120s），对齐 1.x TimeFake.fakeInstallTime
         fp.installTimeOffset = r.nextInt(120000);
         fp.bootId = java.util.UUID.randomUUID().toString();
+        fp.memoryDiff = (long) (r.nextInt(500_000_000) - 250_000_000);
+        fp.blockDiff = r.nextInt(2048) - 1024;
         return fp;
     }
 

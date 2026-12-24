@@ -258,6 +258,10 @@ tasks.register("e2eVenv") {
             }
             return l
         }
+        fun memOf(log: String): String =
+            Regex("venv-mem=(\\d+)").find(log)?.groupValues?.get(1) ?: ""
+        fun blkOf(log: String): String =
+            Regex("venv-blocks=(-?\\d+)").find(log)?.groupValues?.get(1) ?: ""
 
         // step1: 默认用户首次启动
         clearLogs()
@@ -297,6 +301,13 @@ tasks.register("e2eVenv") {
         val b1 = bootOf(log)
         check(b1.isNotEmpty() && !b1.contains("ERR:")) { "step1 boot_id 读取异常: $b1" }
         println("[e2e-venv] PASS step1 boot_id 已伪装: $b1")
+        expect(log, "venv-sdcard-before=[]", "step1 SdcardFake 首次为空")
+        expect(log, "venv-sdcard-after=[<default_0>]", "step1 SdcardFake 写入")
+        val mem1 = memOf(log)
+        check(mem1.isNotEmpty() && mem1.toLong() > 0) { "step1 内存总量异常: $mem1" }
+        val blk1 = blkOf(log)
+        check(blk1.isNotEmpty()) { "step1 statvfs 块数缺失" }
+        println("[e2e-venv] PASS step1 SizeFake: mem=$mem1 blocks=$blk1")
 
         // step2: 切到 user_1
         clearLogs()
@@ -328,6 +339,11 @@ tasks.register("e2eVenv") {
         val b3 = bootOf(log)
         check(b3 != b1) { "step3 不同用户 boot_id 应不同: $b3" }
         println("[e2e-venv] PASS step3 user_1 boot_id 与 default_0 不同")
+        expect(log, "venv-sdcard-before=[]", "step3 user_1 看不到 default_0 sdcard 数据")
+        expect(log, "venv-sdcard-after=[<user_1>]", "step3 user_1 sdcard 写入")
+        check(memOf(log) != mem1) { "step3 不同用户内存总量应不同" }
+        check(blkOf(log) != blk1) { "step3 不同用户 statvfs 块数应不同" }
+        println("[e2e-venv] PASS step3 SizeFake 跨用户不同")
 
         // step4: 切回 default_0
         clearLogs()
@@ -356,6 +372,10 @@ tasks.register("e2eVenv") {
         val b5 = bootOf(log)
         check(b5 == b1) { "step5 同用户 boot_id 应稳定: $b1 vs $b5" }
         println("[e2e-venv] PASS step5 default_0 boot_id 稳定")
+        expect(log, "venv-sdcard-before=[<default_0>]", "step5 default_0 sdcard 数据保留")
+        check(memOf(log) == mem1) { "step5 同用户内存总量应稳定" }
+        check(blkOf(log) == blk1) { "step5 同用户 statvfs 块数应稳定" }
+        println("[e2e-venv] PASS step5 SizeFake 同用户稳定")
         println("[e2e-venv] 全链通过 (device=$serial)")
     }
 }
@@ -540,10 +560,20 @@ tasks.register("e2eCtl") {
             println("[e2e-ctl] ${if (hit) "PASS" else "FAIL"} $what")
             if (!hit) throw GradleException("[e2e-ctl] 断言失败: $what（期望包含 $needle）\n$text")
         }
+        fun waitFor(needle: String, timeoutMs: Long = 30000): String {
+            val deadline = System.currentTimeMillis() + timeoutMs
+            var l = ""
+            while (System.currentTimeMillis() < deadline) {
+                l = logs()
+                if (l.contains(needle)) return l
+                Thread.sleep(500)
+            }
+            return l
+        }
 
         clearLogs()
         launch()
-        Thread.sleep(6000)
+        waitFor("ratel bootstrap done")
 
         val status = call("multiUserStatus")
         expect(status, "\"nowUser\":\"default_0\"", "multiUserStatus.nowUser")
@@ -568,21 +598,18 @@ tasks.register("e2eCtl") {
         Thread.sleep(2000)
         clearLogs()
         launch()
-        Thread.sleep(6000)
-        val log = logs()
+        val log = waitFor("virtualEnv: model=MULTI user=user_1")
         expect(log, "virtualEnv: model=MULTI user=user_1", "switchEnv 重启后生效")
 
         // 群控定时任务：3 秒后切到 sched_user（到点杀进程，重启后校验）
         clearLogs()
         val sched = call("scheduleTask", "action=switchEnv,arg=sched_user,delayMs=3000")
         expect(sched, "true", "scheduleTask 登记")
-        Thread.sleep(6000)
-        val mid = logs()
+        val mid = waitFor("scheduler: execute switchEnv sched_user")
         expect(mid, "scheduler: execute switchEnv sched_user", "调度任务执行")
         clearLogs()
         launch()
-        Thread.sleep(6000)
-        val log2 = logs()
+        val log2 = waitFor("virtualEnv: model=MULTI user=sched_user")
         expect(log2, "virtualEnv: model=MULTI user=sched_user", "调度任务 switchEnv 重启后生效")
         println("[e2e-ctl] 全链通过 (device=$serial)")
     }

@@ -38,6 +38,9 @@ tasks.named("processResources") {
     dependsOn(project(":module-api:api").tasks.named("sdkJar"))
     dependsOn(project(":module-api:plugin-base").tasks.named("jar"))
     dependsOn(project(":module-api:plugin-base").tasks.named("writeSourcesManifest"))
+    // 跨项目 build 目录的 VFS 快照可能判定 UP-TO-DATE（实测 jar 内嵌旧 runtime.dex）——
+    // 强制每次执行（纯资源拷贝，毫秒级），保证 runtime/plugin-base 产物永远最新
+    outputs.upToDateWhen { false }
 }
 
 dependencies {

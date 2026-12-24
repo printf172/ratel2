@@ -53,7 +53,13 @@ hiddenapibypass / 现有 native 文件重定向 / 模块加载）上重写这些
     getNetworkCapabilities` 后处理移除 VPN、`NetworkInterface.getAll` 过滤虚拟网卡）；
     `LinuxFileFake` 子集（`/proc/sys/kernel/random/boot_id`、网卡 address、soc serial 重定向到
     每用户假文件）。验收：e2eVenv boot_id 已伪装/跨用户不同/同用户稳定。
-  - 待补：SdcardFake、SizeFake 等。
+  - 第八切片：SdcardFake（`/sdcard/`、`/storage/emulated/0/`、`/mnt/sdcard/` 重定向到每用户
+    `<userDir>/sdcard/`，预建 `Android/data/<pkg>`）；SizeFake（`ActivityManager.getMemoryInfo`
+    与 `IActivityManager$Stub$Proxy.getMemoryInfo` 内存总量加每用户偏移、`android.system.Os.
+    statvfs` 的 `f_blocks` 加偏移）；e2eVenv 断言 sdcard 跨用户隔离/保留、内存总量与块数
+    跨用户不同/同用户稳定。修复 toolchain `processResources` 跨项目 build 产物 VFS 快照
+    判定 UP-TO-DATE 导致 jar 内嵌旧 runtime.dex 的问题（`outputs.upToDateWhen { false }`）。
+  - 待补：无（P2 所列项已覆盖）。
 - [x] **P4 云端热发**：`project.yaml` `hotModule.url` → `ratel-config.json` hotModuleUrl；主进程
   异步拉取配置（沿用 1.x `{"status":0,"data":[{"fileHash","ossUrl","enable"}]}`），下载 +
   校验（含 xposed_init/native_init）落盘 `files/ratel/hot/modules/`，下次启动由 ModuleLoader
@@ -241,7 +247,8 @@ hiddenapibypass / 现有 native 文件重定向 / 模块加载）上重写这些
   TelephonyManager/Settings/Build/SystemProperties/WifiInfo/LocationManager/MediaDrm/binder 代理层、
   native `__system_property_get`、时钟抖动、安装时间、apk/lib mtime、
   VPN 隐藏（NetworkCapabilities/IConnectivityManager/NetworkInterface.getAll）、
-  LinuxFileFake 子集（boot_id / 网卡地址 / soc serial 重定向） | e2eVenv |
+  LinuxFileFake 子集（boot_id / 网卡地址 / soc serial 重定向）、SdcardFake（/sdcard 每用户隔离）、
+  SizeFake（内存总量 / statvfs 块数偏移） | e2eVenv |
 | 群控 | `<pkg>.ratel.control` provider（1.x AIDL 方法集）、manager app 扫描/操作、
   TaskScheduler 定时任务、无障碍服务、守护（WatchDogService + watch 集合）、
   证书信息只读展示（getStatus 含 originCertCount/Sha256） | e2eCtl / e2eManager |
@@ -252,8 +259,6 @@ hiddenapibypass / 现有 native 文件重定向 / 模块加载）上重写这些
 
 ### 已知未恢复（设计决策 / 现实限制）
 
-- **P2 网络/文件特征剩余**：SdcardFake（全量重定向 /sdcard 风险高，未做）、SizeFake（存储大小）
-  等；VPN 隐藏与 LinuxFileFake 子集已恢复。
 - **P3 manager 证书管理**：只读展示已恢复（getStatus 返回原始证书数量/SHA-256，manager
   "查看状态" 对话框展示）；设备端 fake signature 写入/管理未恢复（ratel2 签名体系为
   构建期 toolchain 提取原始证书）。

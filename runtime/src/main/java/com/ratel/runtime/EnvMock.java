@@ -73,6 +73,8 @@ final class EnvMock {
             installFileTime(apkPath, fp);
             installNetwork(fp);
             installLinuxFiles(pkg, dir, fp);
+            installSdcard(pkg, dir);
+            installSize(fp);
             Bootstrap.log("envMock: installed (persist=" + multi + ") serial=" + fp.serial);
         } catch (Throwable t) {
             Bootstrap.log("envMock init failed: " + t);
@@ -566,6 +568,106 @@ final class EnvMock {
             Natives.nativeRedirectFile(originalPath, fake.getAbsolutePath());
         } catch (Throwable t) {
             Bootstrap.log("envMock redirect " + originalPath + " failed: " + t);
+        }
+    }
+
+    // ---- SdcardFake（1.x）：/sdcard、/storage/emulated/0、/mnt/sdcard 重定向到每用户目录 ----
+
+    private static void installSdcard(String pkg, File fakeDir) {
+        try {
+            File card = new File(fakeDir, "sdcard");
+            card.mkdirs();
+            String to = card.getAbsolutePath();
+            for (String from : new String[]{"/sdcard/", "/storage/emulated/0/", "/mnt/sdcard/"}) {
+                Natives.nativeRedirectDir(from, to);
+            }
+            // 常见目录预建（app 写这些路径时映射进来）
+            new File(card, "Android/data/" + pkg).mkdirs();
+            Bootstrap.log("envMock: sdcard redirect -> " + to);
+        } catch (Throwable t) {
+            Bootstrap.log("envMock sdcard failed: " + t);
+        }
+    }
+
+    // ---- SizeFake（1.x）：内存总量 / statvfs 块数 每用户偏移 ----
+
+    private static void installSize(final DeviceFingerprint fp) {
+        try {
+            Class<?> am = Class.forName("android.app.ActivityManager");
+            for (final Method m : am.getDeclaredMethods()) {
+                if (!"getMemoryInfo".equals(m.getName()) || m.getParameterCount() != 1) {
+                    continue;
+                }
+                if (!"android.app.ActivityManager$MemoryInfo".equals(
+                        m.getParameterTypes()[0].getName())) {
+                    continue;
+                }
+                RuntimeHook.hook(m, new After() {
+                    @Override
+                    void after(c.d param) {
+                        Object[] args = param.c;
+                        if (args != null && args.length == 1 && args[0] != null) {
+                            applyMemoryDiff(args[0], fp.memoryDiff);
+                        }
+                    }
+                });
+            }
+        } catch (Throwable t) {
+            Bootstrap.log("envMock memory hook failed: " + t);
+        }
+        try {
+            Class<?> proxy = Class.forName("android.app.IActivityManager$Stub$Proxy");
+            for (final Method m : proxy.getDeclaredMethods()) {
+                if (!"getMemoryInfo".equals(m.getName())) {
+                    continue;
+                }
+                RuntimeHook.hook(m, new After() {
+                    @Override
+                    void after(c.d param) {
+                        if (param.d != null) {
+                            applyMemoryDiff(param.d, fp.memoryDiff);
+                        }
+                    }
+                });
+            }
+        } catch (Throwable t) {
+            Bootstrap.log("envMock memory proxy failed: " + t);
+        }
+        try {
+            Class<?> os = Class.forName("android.system.Os");
+            for (final Method m : os.getDeclaredMethods()) {
+                if (!"statvfs".equals(m.getName())) {
+                    continue;
+                }
+                RuntimeHook.hook(m, new After() {
+                    @Override
+                    void after(c.d param) {
+                        Object r = param.d;
+                        if (r == null) {
+                            return;
+                        }
+                        try {
+                            java.lang.reflect.Field f = r.getClass().getField("f_blocks");
+                            f.setAccessible(true);
+                            long blocks = f.getLong(r);
+                            f.setLong(r, blocks + fp.blockDiff);
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                });
+            }
+        } catch (Throwable t) {
+            Bootstrap.log("envMock statvfs hook failed: " + t);
+        }
+    }
+
+    private static void applyMemoryDiff(Object memoryInfo, long diff) {
+        try {
+            java.lang.reflect.Field f = memoryInfo.getClass().getField("totalMem");
+            f.setAccessible(true);
+            long total = f.getLong(memoryInfo);
+            f.setLong(memoryInfo, total + diff);
+        } catch (Throwable ignored) {
         }
     }
 
