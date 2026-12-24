@@ -11,6 +11,10 @@ import java.lang.reflect.Method;
  */
 final class HookProviderImpl implements f {
 
+    /** 已 hook 方法的适配器（invokeOriginalMethod 需要拿到 backup） */
+    private static final java.util.concurrent.ConcurrentHashMap<Method, HookerAdapter> ADAPTERS =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
     @Override
     public c.e a(Method target, c handler) {
         if (target == null || handler == null) {
@@ -26,6 +30,7 @@ final class HookProviderImpl implements f {
                 return null;
             }
             adapter.backup = backup; // native hook 成功后回填，callback 中调原方法
+            ADAPTERS.put(target, adapter);
             return new c.e(target);
         } catch (Throwable t) {
             Bootstrap.log("hookMethod failed: " + target + " → " + t);
@@ -35,11 +40,26 @@ final class HookProviderImpl implements f {
 
     @Override
     public boolean b(Method target) {
-        return Natives.nativeUnhook(target);
+        boolean ok = Natives.nativeUnhook(target);
+        ADAPTERS.remove(target);
+        return ok;
     }
 
     @Override
     public boolean c(Method method) {
         return Natives.nativeDeoptimize(method);
+    }
+
+    @Override
+    public Object d(Method target, Object thisObject, Object[] args) throws Throwable {
+        HookerAdapter adapter = ADAPTERS.get(target);
+        if (adapter == null || adapter.backup == null) {
+            throw new IllegalStateException("invokeOriginalMethod: 该方法未被 hook: " + target);
+        }
+        try {
+            return adapter.backup.invoke(thisObject, args);
+        } catch (java.lang.reflect.InvocationTargetException e) {
+            throw e.getCause() != null ? e.getCause() : e;
+        }
     }
 }

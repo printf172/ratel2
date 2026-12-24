@@ -4,6 +4,7 @@ import android.util.Log;
 
 import de.robv.android.xposed.IXposedHookLoadPackage;
 import de.robv.android.xposed.XC_MethodHook;
+import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
 import de.robv.android.xposed.callbacks.XC_LoadPackage;
 
@@ -23,6 +24,9 @@ public class Main implements IXposedHookLoadPackage {
                         String pkg = (String) XposedHelpers.callMethod(param.thisObject, "getPackageName");
                         Log.i("RatelXposed", "xposed onResume -> "
                                 + param.thisObject.getClass().getName() + " pkg=" + pkg);
+                        Object r = XposedBridge.invokeOriginalMethod(param.method,
+                                param.thisObject, param.args);
+                        Log.i("RatelXposed", "xposed invokeOriginal ok=" + (r == null));
                     }
                 });
     }

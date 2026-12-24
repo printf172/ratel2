@@ -29,6 +29,7 @@
   - 验证：`e2eHot`（Gradle 内 HttpServer + 模拟器 10.0.2.2）
 - **Xposed / Rposed 兼容层**（P5，部分）
   - `de.robv.android.xposed.*` 最小 API + `com.virjar.ratel.api.rposed.*` 别名包
+  - `invokeOriginalMethod`（经 LSPlant backup）已支持
   - ModuleLoader 识别两种外部入口并回调；模块工程 proguard keep 兼容类
   - 验证：`e2eXposed`、`e2eRposed`
 - **验证矩阵**：API 37 模拟器全套 e2e 通过；API 33 模拟器全套 e2e 通过

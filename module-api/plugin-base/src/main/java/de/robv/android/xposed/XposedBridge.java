@@ -116,6 +116,15 @@ public final class XposedBridge {
         }
     }
 
+    /** 绕过 hook 直接调原方法（Xposed API）。 */
+    public static Object invokeOriginalMethod(Member method, Object thisObject, Object[] args)
+            throws Throwable {
+        if (!(method instanceof Method)) {
+            throw new IllegalArgumentException("ratel2 Xposed 兼容层只支持方法: " + method);
+        }
+        return i.j((Method) method, thisObject, args);
+    }
+
     public static Set<XC_MethodHook.Unhook> hookAllMethods(Class<?> hookedClass,
                                                            String methodName,
                                                            XC_MethodHook callback) {

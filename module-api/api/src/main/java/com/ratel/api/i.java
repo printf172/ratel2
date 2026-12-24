@@ -52,4 +52,9 @@ public class i {
     public static boolean h(Method target) {
         return com.ratel.api.h.a.b(target);
     }
+
+    /** 语义：invokeOriginalMethod(target, thisObject, args)——绕过 hook 调原方法。 */
+    public static Object j(Method target, Object thisObject, Object[] args) throws Throwable {
+        return com.ratel.api.h.a.d(target, thisObject, args);
+    }
 }

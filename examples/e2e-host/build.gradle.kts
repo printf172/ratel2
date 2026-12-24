@@ -571,7 +571,8 @@ tasks.register("e2eXposed") {
         val needles = listOf(
             "xposed module entry ok",
             "xposed compat entry package=com.ratel.e2ehost",
-            "xposed onResume -> com.ratel.e2ehost.MainActivity"
+            "xposed onResume -> com.ratel.e2ehost.MainActivity",
+            "xposed invokeOriginal ok=true"
         )
         var failed = false
         for (n in needles) {
@@ -628,7 +629,8 @@ tasks.register("e2eRposed") {
         val log = runCmd(adbPath, "-s", serial, "logcat", "-d", capture = true)
         val needles = listOf(
             "rposed compat entry package=com.ratel.e2ehost",
-            "rposed onResume -> com.ratel.e2ehost.MainActivity"
+            "rposed onResume -> com.ratel.e2ehost.MainActivity",
+            "rposed invokeOriginal ok=true"
         )
         var failed = false
         for (n in needles) {

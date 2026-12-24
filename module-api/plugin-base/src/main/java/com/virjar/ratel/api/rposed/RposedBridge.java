@@ -136,10 +136,12 @@ public final class RposedBridge {
         return new HashSet<>();
     }
 
-    /** 原方法直调：ratel2 LSPlant 未暴露 backup 方法，暂不支持（抛 UnsupportedOperationException）。 */
+    /** 绕过 hook 直接调原方法（经 LSPlant backup）。 */
     public static Object invokeOriginalMethod(Member method, Object thisObject, Object[] args)
             throws Throwable {
-        throw new UnsupportedOperationException(
-                "ratel2 Rposed 兼容层暂不支持 invokeOriginalMethod: " + method);
+        if (!(method instanceof Method)) {
+            throw new IllegalArgumentException("ratel2 Rposed 兼容层只支持方法: " + method);
+        }
+        return i.j((Method) method, thisObject, args);
     }
 }

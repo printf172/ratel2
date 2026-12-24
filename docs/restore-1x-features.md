@@ -75,7 +75,9 @@ hiddenapibypass / 现有 native 文件重定向 / 模块加载）上重写这些
   - Rposed 别名包已补（`com.virjar.ratel.api.rposed.*`：IRposedHookLoadPackage / RC_MethodHook /
     RC_MethodReplacement / RposedBridge / RposedHelpers / callbacks.RCallback、RC_LoadPackage）；
     runtime 同时识别两种入口；验收：`e2eRposed` 全过。
-  - 待补：SuperAppium、构造器 hook、invokeOriginalMethod。
+  - invokeOriginalMethod 已补：api `f.d(Method, Object, Object[])` 转发 LSPlant backup；XposedBridge /
+    RposedBridge 调用；e2eXposed / e2eRposed 增加断言。
+  - 待补：SuperAppium、构造器 hook。
 
 验证矩阵：API 37 模拟器全套 e2e 通过；API 33 模拟器全套 e2e 通过
 （e2e / e2eVenv / e2eHot / e2eCtl / e2eXposed / e2eRposed / e2eManager）。

@@ -16,4 +16,7 @@ public interface f {
 
     /** 语义：deoptimize(method)。 */
     boolean c(Method method);
+
+    /** 语义：invokeOriginalMethod(target, thisObject, args)——绕过 hook 调原方法。 */
+    Object d(Method target, Object thisObject, Object[] args) throws Throwable;
 }

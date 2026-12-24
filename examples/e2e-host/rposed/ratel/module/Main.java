@@ -4,6 +4,7 @@ import android.util.Log;
 
 import com.virjar.ratel.api.rposed.IRposedHookLoadPackage;
 import com.virjar.ratel.api.rposed.RC_MethodHook;
+import com.virjar.ratel.api.rposed.RposedBridge;
 import com.virjar.ratel.api.rposed.RposedHelpers;
 import com.virjar.ratel.api.rposed.callbacks.RC_LoadPackage;
 
@@ -23,6 +24,9 @@ public class Main implements IRposedHookLoadPackage {
                         String pkg = (String) RposedHelpers.callMethod(param.thisObject, "getPackageName");
                         Log.i("RatelRposed", "rposed onResume -> "
                                 + param.thisObject.getClass().getName() + " pkg=" + pkg);
+                        Object r = RposedBridge.invokeOriginalMethod(param.method,
+                                param.thisObject, param.args);
+                        Log.i("RatelRposed", "rposed invokeOriginal ok=" + (r == null));
                     }
                 });
     }
