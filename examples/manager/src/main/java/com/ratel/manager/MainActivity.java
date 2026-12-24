@@ -1,0 +1,158 @@
+package com.ratel.manager;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ContentResolver;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
+import android.net.Uri;
+import android.os.Bundle;
+import android.text.InputType;
+import android.util.Log;
+import android.widget.ArrayAdapter;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ListView;
+import android.widget.Toast;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * ratel manager（1.x ratelmanager 轻量版）：扫描受管应用（带 com.ratel.managed meta-data），
+ * 经 <pkg>.ratel.control provider 控制一机多号/环境模型/热发开关。
+ */
+public class MainActivity extends Activity {
+
+    private static final String TAG = "RatelManager";
+    private static final String META_MANAGED = "com.ratel.managed";
+
+    private final List<ApplicationInfo> apps = new ArrayList<>();
+    private final List<String> labels = new ArrayList<>();
+    private ListView listView;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        Button refresh = new Button(this);
+        refresh.setText("刷新");
+        refresh.setOnClickListener(v -> reload());
+        root.addView(refresh);
+        listView = new ListView(this);
+        root.addView(listView, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        setContentView(root);
+        listView.setOnItemClickListener((parent, view, position, id) -> showActions(apps.get(position)));
+        reload();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        reload();
+    }
+
+    private void reload() {
+        apps.clear();
+        labels.clear();
+        PackageManager pm = getPackageManager();
+        // GET_META_DATA：不传该 flag 时 ApplicationInfo.metaData 为 null（扫描需读 com.ratel.managed）
+        List<ApplicationInfo> installed = pm.getInstalledApplications(
+                PackageManager.GET_META_DATA);
+        Log.i(TAG, "installed apps: " + installed.size());
+        for (ApplicationInfo ai : installed) {
+            if ("com.ratel.e2ehost".equals(ai.packageName)) {
+                Log.i(TAG, "probe e2ehost metaData=" + ai.metaData
+                        + (ai.metaData == null ? "" : " managedValue=" + ai.metaData.get(META_MANAGED)));
+            }
+            if (isManaged(ai)) {
+                apps.add(ai);
+                labels.add(ai.loadLabel(pm) + "\n" + ai.packageName);
+            }
+        }
+        Log.i(TAG, "managed apps: " + apps.size());
+        for (ApplicationInfo ai : apps) {
+            Log.i(TAG, "managed: " + ai.packageName);
+        }
+        listView.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, labels));
+    }
+
+    private static boolean isManaged(ApplicationInfo ai) {
+        return ai.metaData != null && ai.metaData.getBoolean(META_MANAGED, false);
+    }
+
+    private void showActions(ApplicationInfo ai) {
+        String[] items = {"查看状态", "切换用户", "添加用户", "删除用户", "切换环境模型", "杀死进程"};
+        new AlertDialog.Builder(this)
+                .setTitle(ai.loadLabel(getPackageManager()) + " (" + ai.packageName + ")")
+                .setItems(items, (d, which) -> {
+                    switch (which) {
+                        case 0:
+                            callAsync(ai, "getStatus", null);
+                            break;
+                        case 1:
+                            promptText(ai, "切换用户", "userId", "default_0", "switchEnv");
+                            break;
+                        case 2:
+                            promptText(ai, "添加用户", "userId", "user_1", "addUser");
+                            break;
+                        case 3:
+                            promptText(ai, "删除用户", "userId", "user_1", "removeUser");
+                            break;
+                        case 4:
+                            chooseModel(ai);
+                            break;
+                        case 5:
+                            callAsync(ai, "killMe", null);
+                            break;
+                        default:
+                            break;
+                    }
+                })
+                .show();
+    }
+
+    private void promptText(ApplicationInfo ai, String title, String hint, String def, String method) {
+        EditText input = new EditText(this);
+        input.setInputType(InputType.TYPE_CLASS_TEXT);
+        input.setHint(hint);
+        input.setText(def);
+        new AlertDialog.Builder(this)
+                .setTitle(title)
+                .setView(input)
+                .setPositiveButton("确定", (d, w) -> callAsync(ai, method, input.getText().toString().trim()))
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
+    private void chooseModel(ApplicationInfo ai) {
+        String[] models = {"DISABLE", "START_UP", "INSTALL", "MULTI"};
+        new AlertDialog.Builder(this)
+                .setTitle("切换环境模型（重启 app 后生效）")
+                .setItems(models, (d, which) -> callAsync(ai, "switchEnvModel", models[which]))
+                .show();
+    }
+
+    private void callAsync(ApplicationInfo ai, String method, String arg) {
+        new Thread(() -> {
+            String result = call(ai, method, arg);
+            Log.i(TAG, "call " + ai.packageName + "#" + method + "(" + arg + ") -> " + result);
+            runOnUiThread(() -> Toast.makeText(this,
+                    method + ": " + result, Toast.LENGTH_SHORT).show());
+        }, "ratel-manager-call").start();
+    }
+
+    private String call(ApplicationInfo ai, String method, String arg) {
+        try {
+            ContentResolver cr = getContentResolver();
+            Bundle res = cr.call(Uri.parse("content://" + ai.packageName + ".ratel.control"),
+                    method, arg, null);
+            return res == null ? "null" : String.valueOf(res.getString("result"));
+        } catch (Throwable t) {
+            return "error: " + t;
+        }
+    }
+}

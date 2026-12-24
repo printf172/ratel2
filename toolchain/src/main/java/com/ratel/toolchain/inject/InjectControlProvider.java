@@ -17,6 +17,8 @@ import org.jf.pxb.android.axml.NodeVisitor;
 public class InjectControlProvider extends AxmlVisitor {
 
     public static final String PROVIDER_CLASS = "com.ratel.runtime.RatelControlProvider";
+    /** 标记 meta-data：manager 扫描受管应用的依据。 */
+    public static final String META_MANAGED = "com.ratel.managed";
     /** android.R.attr.exported */
     private static final int ATTR_EXPORTED = 0x01010010;
     /** android.R.attr.authorities */
@@ -46,6 +48,7 @@ public class InjectControlProvider extends AxmlVisitor {
     private static final class ApplicationVisitor extends NodeVisitor {
         private final String authority;
         private boolean exists = false;
+        private boolean metaExists = false;
 
         ApplicationVisitor(NodeVisitor nv, String authority) {
             super(nv);
@@ -67,6 +70,18 @@ public class InjectControlProvider extends AxmlVisitor {
                     }
                 };
             }
+            if ("meta-data".equals(childName)) {
+                return new NodeVisitor(super.visitChild(ns, childName)) {
+                    @Override
+                    public void visitContentAttr(String ns2, String name2, int resourceId,
+                                                 int type, Object obj) {
+                        if ("name".equals(name2) && META_MANAGED.equals(obj)) {
+                            metaExists = true;
+                        }
+                        super.visitContentAttr(ns2, name2, resourceId, type, obj);
+                    }
+                };
+            }
             return super.visitChild(ns, childName);
         }
 
@@ -79,6 +94,13 @@ public class InjectControlProvider extends AxmlVisitor {
                 p.visitContentAttr(AxmlVisitor.NS_ANDROID, "authorities", ATTR_AUTHORITIES,
                         AxmlVisitor.TYPE_STRING, authority);
                 p.visitContentAttr(AxmlVisitor.NS_ANDROID, "exported", ATTR_EXPORTED,
+                        AxmlVisitor.TYPE_INT_BOOLEAN, Boolean.TRUE);
+            }
+            if (!metaExists) {
+                NodeVisitor m = super.visitChild(null, "meta-data");
+                m.visitContentAttr(AxmlVisitor.NS_ANDROID, "name", AxmlVisitor.NAME_RESOURCE_ID,
+                        AxmlVisitor.TYPE_STRING, META_MANAGED);
+                m.visitContentAttr(AxmlVisitor.NS_ANDROID, "value", AxmlVisitor.VALUE_RESOURCE_ID,
                         AxmlVisitor.TYPE_INT_BOOLEAN, Boolean.TRUE);
             }
             super.visitEnd();

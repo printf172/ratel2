@@ -45,7 +45,11 @@ hiddenapibypass / 现有 native 文件重定向 / 模块加载）上重写这些
     removeUser / updateMultiEnvAPISwitchStatus / switchEnvModel / getHotmoduleStatus /
     updateHotmoduleStatus / killMe / executeCmd / updateHookStatus；
   - 验收：`e2eCtl`（adb `content call` 驱动：状态、executeCmd、switchEnv 重启后生效）全过。
-  - 待补：manager app（UI/应用列表/证书管理）、定时任务、无障碍服务、守护。
+  - manager app 轻量版（`examples/manager`，com.ratel.manager）：扫描带 `com.ratel.managed`
+    meta-data（toolchain 注入，与 provider 同处）的受管应用；列表 + 操作对话框（查看状态 /
+    切换用户 / 添加·删除用户 / 切换环境模型 / 杀死进程），经 `<pkg>.ratel.control` provider 调用；
+    验收：`e2eManager`（manager 扫描到受管 app）全过。
+  - 待补：证书管理、定时任务、无障碍服务、守护。
 - [~] **P5 Rposed/Xposed 兼容层 + SuperAppium** — Xposed 兼容层第一切片完成：
   - `de.robv.android.xposed.*`（plugin-base 源码，模块工程随源码编译）：IXposedHookLoadPackage /
     XC_MethodHook（MethodHookParam/Unhook）/ XC_MethodReplacement / XposedBridge

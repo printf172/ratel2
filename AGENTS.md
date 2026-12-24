@@ -175,6 +175,11 @@ switchEnv / addUser / removeUser / updateMultiEnvAPISwitchStatus / switchEnvMode
 getHotmoduleStatus / updateHotmoduleStatus / killMe / executeCmd / updateHookStatus
 （对应 1.x managerbridge AIDL）。e2e：`./gradlew :examples:e2e-host:e2eCtl`。
 
+受管应用标记：toolchain 同时注入 meta-data `com.ratel.managed=true`（与 provider 同处）。
+`examples/manager`（`com.ratel.manager`）扫描该 meta-data（`getInstalledApplications` 须带
+`GET_META_DATA`，否则 metaData 为 null），列表 + 操作对话框，经 provider 做一机多号/模型控制。
+e2e：`./gradlew :examples:e2e-host:e2eManager`。
+
 ### Xposed 兼容层（de.robv.android.xposed.*）
 
 plugin-base 源码树带 Xposed API 最小兼容（随模块工程源码编译）：IXposedHookLoadPackage /
@@ -235,6 +240,7 @@ init 生成标准 gradle 工程，全部产物走 AGP 标准链路（禁手写 d
 ./gradlew :examples:e2e-host:e2eCtl         # 群控控制通道（content call 驱动，需设备）
 ./gradlew :examples:e2e-host:e2eXposed      # Xposed 兼容层（旧模块入口 + hook，需设备）
 ./gradlew :examples:e2e-host:e2eRposed      # Rposed 兼容层（1.x 入口 + hook，需设备）
+./gradlew :examples:e2e-host:e2eManager     # manager 扫描受管应用（需设备）
 ```
 
 - 环境：JDK 17+ / android-37 / NDK 30.0.16248370 / CMake 3.31.6。runtime 为 AGP

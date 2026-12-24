@@ -240,6 +240,8 @@ ratel 2.0 是 [ratel（平头哥）](https://github.com/virjarRatel/ratel-core) 
 > Xposed 兼容层已恢复：模块可直接实现 `de.robv.android.xposed.IXposedHookLoadPackage`
 > + `XposedHelpers.findAndHookMethod` 等常用 API。
 > Rposed 兼容层已恢复：`com.virjar.ratel.api.rposed.*`（1.x 模块入口与 hook API 别名包）。
+> manager app 已恢复（轻量版）：`examples/manager`（com.ratel.manager）扫描受管应用并控制
+> 一机多号 / 环境模型。
 
 ## 使用边界
 

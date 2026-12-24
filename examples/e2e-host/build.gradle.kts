@@ -597,3 +597,66 @@ tasks.register("e2eRposed") {
         println("[e2e-rposed] 全链通过 (device=$serial)")
     }
 }
+
+/**
+ * manager app e2e：受管应用（manifest 注入 com.ratel.managed meta-data）被 manager 扫描到。
+ */
+tasks.register("e2eManager") {
+    group = "ratel"
+    dependsOn(":toolchain:installDist", "assembleRelease", ":examples:manager:assembleRelease")
+    outputs.upToDateWhen { false }
+
+    doLast {
+        var serial: String? = System.getenv("ANDROID_SERIAL")?.takeIf { it.isNotBlank() }
+        if (serial == null) {
+            serial = runCmd(adbPath, "devices", capture = true).lines()
+                .filter { it.endsWith("\tdevice") }
+                .firstOrNull()?.substringBefore("\t")
+        }
+        if (serial == null) {
+            println("[e2e-manager] 无已连接设备，跳过")
+            return@doLast
+        }
+        println("[e2e-manager] 目标设备: $serial")
+
+        val ratelBin = File(rootProject.projectDir, "toolchain/build/install/ratel/bin/ratel").absolutePath
+        val origin = File(project.buildDir, "outputs/apk/release/e2e-host-release.apk")
+        val ws = File(project.buildDir, "e2e-manager-ws")
+        ws.deleteRecursively()
+        runCmd(ratelBin, "init", origin.absolutePath, "-o", ws.absolutePath)
+        runCmd("./gradlew", "ratelBuild", "-q", dir = ws)
+        val outApk = File(ws, "out").listFiles { f: File -> f.name.endsWith("-ratel.apk") }!!.first()
+
+        val managerApk = File(rootProject.projectDir,
+                "examples/manager/build/outputs/apk/release").listFiles { f: File ->
+            f.name.endsWith(".apk")
+        }?.firstOrNull() ?: throw GradleException("manager apk 未生成")
+
+        for (pkg in listOf("com.ratel.e2ehost", "com.ratel.manager")) {
+            try {
+                runCmd(adbPath, "-s", serial, "uninstall", pkg, capture = true)
+            } catch (e: Exception) {
+                // 未安装忽略
+            }
+        }
+        runCmd(adbPath, "-s", serial, "install", outApk.absolutePath)
+        runCmd(adbPath, "-s", serial, "install", managerApk.absolutePath)
+        runCmd(adbPath, "-s", serial, "logcat", "-c")
+        runCmd(adbPath, "-s", serial, "shell", "am", "start", "-n",
+            "com.ratel.manager/.MainActivity", capture = true)
+        Thread.sleep(7000)
+        val log = runCmd(adbPath, "-s", serial, "logcat", "-d", capture = true)
+        val needles = listOf(
+            "RatelManager: managed apps:",
+            "RatelManager: managed: com.ratel.e2ehost"
+        )
+        var failed = false
+        for (n in needles) {
+            val hit = log.contains(n)
+            println("[e2e-manager] ${if (hit) "PASS" else "FAIL"} $n")
+            if (!hit) failed = true
+        }
+        if (failed) throw GradleException("[e2e-manager] 断言失败（设备 $serial）")
+        println("[e2e-manager] 全链通过 (device=$serial)")
+    }
+}
