@@ -53,7 +53,7 @@
   - 工作区释放改为 plugin-base 源码清单（writeSourcesManifest → plugin-base-sources.txt）
   - 验证：`e2eSuperAppium`
 - **验证矩阵**：API 37 模拟器全套 e2e 通过；API 33 模拟器全套 e2e 通过
-  （e2e / e2eVenv / e2eHot / e2eCtl / e2eXposed / e2eRposed / e2eManager）
+  （e2e / e2eVenv / e2eHot / e2eCtl / e2eXposed / e2eRposed / e2eManager / e2eSuperAppium）
 - **构建链修复**：toolchain `processResources` 跨项目 build 产物 VFS 快照可能判 UP-TO-DATE
   （jar 内嵌旧 runtime.dex）→ `outputs.upToDateWhen { false }` 强制每次执行；e2e 轮询加固
 - **已知未恢复**（详见 docs/restore-1x-features.md §8）：仅 SuperAppium `sekiro/` 可选子包未移植

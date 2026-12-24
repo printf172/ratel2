@@ -28,8 +28,6 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
-            // 测试宿主：可 run-as（守护 e2e 需要杀进程验证拉起）
-            isDebuggable = true
             signingConfig = signingConfigs.getByName("debug")
         }
     }
@@ -836,10 +834,16 @@ tasks.register("e2eManager") {
         Thread.sleep(7000)
         val pidBefore = runCmd(adbPath, "-s", serial, "shell", "pidof",
             "com.ratel.e2ehost", capture = true).trim()
-        // am kill 在模拟器上不可靠（进程状态/厂商策略），用 debuggable + run-as 精确杀进程
+        // 让 app 自杀（provider killMe）——am kill 在模拟器上不可靠，run-as kill 在 API 33 被拒；
+        // 进程自杀不置 stopped 状态，watchdog 的 provider ping 可重新拉起
         if (pidBefore.isNotEmpty()) {
-            runCmd(adbPath, "-s", serial, "shell", "run-as", "com.ratel.e2ehost",
-                "kill", "-9", pidBefore, capture = true)
+            try {
+                runCmd(adbPath, "-s", serial, "shell", "content", "call",
+                    "--uri", "content://com.ratel.e2ehost.ratel.control",
+                    "--method", "killMe", capture = true)
+            } catch (e: Exception) {
+                // 进程自杀时 content call 可能报错
+            }
         }
         Thread.sleep(3000)
         runCmd(adbPath, "-s", serial, "logcat", "-c")
