@@ -231,6 +231,11 @@ tasks.register("e2eVenv") {
                 ?: throw GradleException("[e2e-venv] 缺少 venv-loc 日志")
             return m.groupValues[1].trim()
         }
+        fun insOf(log: String): String {
+            val m = Regex("venv-install=([^\\r\\n]+)").find(log)
+                ?: throw GradleException("[e2e-venv] 缺少 venv-install 日志")
+            return m.groupValues[1].trim()
+        }
 
         // step1: 默认用户首次启动
         clearLogs()
@@ -262,6 +267,9 @@ tasks.register("e2eVenv") {
             "step1 elapsedRealtime/elapsedRealtimeNanos 不一致: $et1 vs $en1"
         }
         println("[e2e-venv] PASS step1 elapsedRealtime 抖动生效: $et1 / $en1")
+        val ins1 = insOf(log)
+        check(ins1.all { it.isDigit() } && ins1.toLong() > 0) { "step1 安装时间异常: $ins1" }
+        println("[e2e-venv] PASS step1 安装时间已伪装: $ins1")
 
         // step2: 切到 user_1
         clearLogs()
@@ -286,6 +294,9 @@ tasks.register("e2eVenv") {
         val loc3 = locOf(log)
         check(loc3 != loc1) { "step3 不同用户定位应不同: $loc3" }
         println("[e2e-venv] PASS step3 user_1 定位与 default_0 不同")
+        val ins3 = insOf(log)
+        check(ins3 != ins1) { "step3 不同用户安装时间应不同: $ins3" }
+        println("[e2e-venv] PASS step3 user_1 安装时间与 default_0 不同")
 
         // step4: 切回 default_0
         clearLogs()
@@ -307,6 +318,9 @@ tasks.register("e2eVenv") {
         val loc5 = locOf(log)
         check(loc5 == loc1) { "step5 同用户定位应稳定: $loc1 vs $loc5" }
         println("[e2e-venv] PASS step5 default_0 定位稳定")
+        val ins5 = insOf(log)
+        check(ins5 == ins1) { "step5 同用户安装时间应稳定: $ins1 vs $ins5" }
+        println("[e2e-venv] PASS step5 default_0 安装时间稳定")
         println("[e2e-venv] 全链通过 (device=$serial)")
     }
 }

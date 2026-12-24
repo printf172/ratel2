@@ -45,6 +45,8 @@ final class SignatureProxy implements InvocationHandler {
         }
         try {
             patchPackageInfo(result);
+            // 安装时间伪装（envmock active 时由 EnvMock 生效）
+            EnvMock.patchPackageInfo(result);
             if (interceptCount < 3) {
                 interceptCount++;
                 Bootstrap.log("signature proxy intercepted " + name + " #" + interceptCount

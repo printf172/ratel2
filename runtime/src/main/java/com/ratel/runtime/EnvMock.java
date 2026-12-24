@@ -18,6 +18,8 @@ import java.lang.reflect.Method;
 final class EnvMock {
 
     private static boolean installed = false;
+    private static String sPkg;
+    private static DeviceFingerprint sFp;
 
     private EnvMock() {
     }
@@ -43,6 +45,13 @@ final class EnvMock {
             }
             DeviceFingerprint fp = DeviceFingerprint.loadOrCreate(
                     new File(dir, "fingerprint.properties"), multi);
+            sPkg = pkg;
+            sFp = fp;
+            Bootstrap.log("envMock: fingerprint user="
+                    + (multi ? VirtualEnvRuntime.currentUser() : "-")
+                    + " installOffset=" + fp.installTimeOffset
+                    + " elapsedDiff=" + fp.elapsedRealtimeDiff
+                    + " path=" + dir);
             installTelephony(fp);
             installSettings(fp);
             installBuild(fp);
@@ -421,6 +430,35 @@ final class EnvMock {
             }
         } catch (Throwable t) {
             Bootstrap.log("envMock clock failed: " + t);
+        }
+    }
+
+    /**
+     * 安装时间伪装（对齐 1.x TimeFake.fakeInstallTime）：由 SignatureProxy 的 getPackageInfo
+     * 拦截调用，只改本 app 的 PackageInfo.firstInstallTime/lastUpdateTime。
+     */
+    static void patchPackageInfo(Object packageInfo) {
+        if (sFp == null || sPkg == null || packageInfo == null) {
+            return;
+        }
+        try {
+            Class<?> c = packageInfo.getClass();
+            Object pkg = c.getField("packageName").get(packageInfo);
+            if (!sPkg.equals(pkg)) {
+                return;
+            }
+            java.lang.reflect.Field fi = c.getField("firstInstallTime");
+            java.lang.reflect.Field lu = c.getField("lastUpdateTime");
+            long first = fi.getLong(packageInfo);
+            long last = lu.getLong(packageInfo);
+            long fake = first + sFp.installTimeOffset;
+            fi.setLong(packageInfo, fake);
+            if (first == last) {
+                lu.setLong(packageInfo, fake);
+            } else {
+                lu.setLong(packageInfo, last + (fake - first));
+            }
+        } catch (Throwable ignored) {
         }
     }
 }

@@ -31,6 +31,7 @@ final class DeviceFingerprint {
     double longitude;
     String mediaDrmDeviceId;
     long elapsedRealtimeDiff;
+    long installTimeOffset;
 
     private DeviceFingerprint() {
     }
@@ -40,6 +41,8 @@ final class DeviceFingerprint {
         if (persist && file != null && file.isFile()) {
             DeviceFingerprint fp = load(file);
             if (fp != null) {
+                // 老版本持久化文件缺新字段时，回填并落盘（避免每次启动抖动值变化）
+                save(file, fp);
                 return fp;
             }
         }
@@ -73,7 +76,13 @@ final class DeviceFingerprint {
         fp.latitude = parseDouble(p.getProperty("latitude"));
         fp.longitude = parseDouble(p.getProperty("longitude"));
         fp.mediaDrmDeviceId = p.getProperty("mediaDrmDeviceId");
-        fp.elapsedRealtimeDiff = parseLong(p.getProperty("elapsedRealtimeDiff"));
+        // 兼容老持久化文件（缺字段时用 androidId 派生稳定回退值）
+        String elapsedStr = p.getProperty("elapsedRealtimeDiff");
+        fp.elapsedRealtimeDiff = elapsedStr == null
+                ? Math.abs(fp.androidId.hashCode() / 7) % 60000 : parseLong(elapsedStr);
+        String installStr = p.getProperty("installTimeOffset");
+        fp.installTimeOffset = installStr == null
+                ? Math.abs(fp.androidId.hashCode()) % 120000 : parseLong(installStr);
         if (fp.imei == null || fp.serial == null || fp.androidId == null) {
             return null;
         }
@@ -103,6 +112,7 @@ final class DeviceFingerprint {
             p.setProperty("longitude", String.valueOf(fp.longitude));
             p.setProperty("mediaDrmDeviceId", fp.mediaDrmDeviceId);
             p.setProperty("elapsedRealtimeDiff", String.valueOf(fp.elapsedRealtimeDiff));
+            p.setProperty("installTimeOffset", String.valueOf(fp.installTimeOffset));
             try (FileOutputStream out = new FileOutputStream(file)) {
                 p.store(out, "ratel device fingerprint");
             }
@@ -131,6 +141,8 @@ final class DeviceFingerprint {
         fp.mediaDrmDeviceId = hex(r, 64).toLowerCase();
         // SystemClock.elapsedRealtime 抖动（0~60s），对齐 1.x TimeFake
         fp.elapsedRealtimeDiff = r.nextInt(60000);
+        // 安装时间偏移（0~120s），对齐 1.x TimeFake.fakeInstallTime
+        fp.installTimeOffset = r.nextInt(120000);
         return fp;
     }
 

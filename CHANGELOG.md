@@ -17,6 +17,7 @@
     LocationManager、MediaDrm、binder 代理层
   - native `__system_property_get` hook
   - `SystemClock.elapsedRealtime/elapsedRealtimeNanos` 每用户抖动（TimeFake 核心）
+  - `PackageInfo.firstInstallTime/lastUpdateTime` 每用户偏移（install-time 伪装）
   - 验证：`e2eVenv`（指纹已伪装/跨用户不同/同用户稳定/定位/native 属性）
 - **群控控制通道 + manager app**（P3）
   - 受管 app 注入 `content://<pkg>.ratel.control` provider（1.x AIDL 方法集）+ `com.ratel.managed` meta-data

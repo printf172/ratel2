@@ -52,8 +52,20 @@ public class Main extends RatelModule {
                 Log.i(TAG, "venv-loc=" + location(activity));
                 Log.i(TAG, "venv-elapsed=" + android.os.SystemClock.elapsedRealtime()
                         + "," + (android.os.SystemClock.elapsedRealtimeNanos() / 1000000L));
+                Log.i(TAG, "venv-install=" + installTime(activity));
             }
         });
+    }
+
+    /** 安装时间伪装（envmock）：PackageInfo.firstInstallTime。 */
+    private static String installTime(Activity activity) {
+        try {
+            long first = activity.getPackageManager()
+                    .getPackageInfo(activity.getPackageName(), 0).firstInstallTime;
+            return String.valueOf(first);
+        } catch (Throwable t) {
+            return "ERR:" + t;
+        }
     }
 
     /** 定位伪装（envmock）：LocationManager.getLastKnownLocation 返回假坐标。 */
