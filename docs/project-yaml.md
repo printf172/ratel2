@@ -85,7 +85,8 @@ java 混编编译需要宿主类的 stub（签名闭包）。工程任务链按 
   `/data/user/0/<pkg>/`、`/data/data/<pkg>/`、`/data/user_de/0/<pkg>/`
   libc 层重定向到 `/data/data/<pkg>/files/ratel/users/<userId>/{data,de}/`，
   Java 侧路径不变。切换用户写状态并杀进程，重启生效。
-- **INSTALL**：预留（当前等同 DISABLE；设备指纹切换属 envmock）。
+- **INSTALL**：设备指纹持久化（跨启动稳定）；检测到重装（apk mtime 变化）时清空 app
+  数据（保留 `files/ratel/` 与 `lib/`）并重置指纹，下次启动重新生成。
 
 MULTI 的运行时可切换用户见模块 API `com.ratel.plugin.VirtualEnv`
 （`currentUser() / availableUsers() / switchUser() / addUser() / removeUser()`）。

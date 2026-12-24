@@ -3,6 +3,23 @@
 本文件记录 `restore-1x` 分支的改动：在 ratel 2.0 上恢复 ratel 1.x 被砍能力。
 设计、差距分析、剩余项见 [docs/restore-1x-features.md](docs/restore-1x-features.md)。
 
+## [2026-12-24] 真机验证 + INSTALL 模式 + e2e 覆盖补齐
+
+- **INSTALL 模式实现**（P1）：设备指纹持久化（跨启动稳定）；检测到重装（apk mtime 变化）
+  时清空 app 数据（保留 `files/ratel/`、`lib/`）并重置指纹（`VirtualEnvRuntime` /
+  `EnvMock`）；新增 `e2eInstall`（首次空数据 → 二次稳定保留 → `pm install -r` 重装清数据+新指纹）
+- **e2e 覆盖补齐**：
+  - `e2eCtl` 增 provider 断言：`updateHookStatus`、`getHotmoduleStatus`、`updateHotmoduleStatus`、
+    `getScheduledTasks`、`cancelScheduledTasks`、`getSignatureOverride`
+  - `e2eHot` 改 `adb reverse`（真机可用，不再依赖 10.0.2.2）
+  - `e2eManager` 守护测试改 `killMe` 自杀 + pidof 轮询（真机/ROM 差异）
+  - `installApk` 回退 root（`su -c 'pm install -r'`）；watchdog 增加 `startActivity` 回退
+    （MIUI 拦截跨应用 provider 唤醒时仍可拉起）
+- **真机验证**：Android 12（API 31，Xiaomi 22041216C，root）9 个 e2e 通过；其中 e2eManager
+  的守护拉起因 MIUI 拦截跨应用唤醒（设备锁屏/未授「关联启动」）明确标 SKIP，其余断言通过
+- **文档**：`docs/restore-1x-features.md` P2/P3/P5 标记 `[x]`；`docs/project-yaml.md` INSTALL 语义；
+  `AGENTS.md` 真机注意与 e2e 命令
+
 ## [2026-12-24] 恢复 1.x 被砍能力（restore-1x）
 
 - **一机多号**（P0+P1）

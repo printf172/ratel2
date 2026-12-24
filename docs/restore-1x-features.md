@@ -22,7 +22,7 @@ hiddenapibypass / 现有 native 文件重定向 / 模块加载）上重写这些
   → `files/ratel/users/<uid>/{data,de}/`，`files/ratel/` 与 `lib/` 白名单）、用户切换（写状态 +
   杀进程）、add/remove user、START_UP 清数据；状态文件 `files/ratel/state.properties`。
   验收：`./gradlew :examples:e2e-host:e2eVenv` 全过（API 37 模拟器）。
-- [~] **P2 envmock**（设备指纹伪装）— 第一切片完成：
+- [x] **P2 envmock**（设备指纹伪装）：
   - `DeviceFingerprint`：每用户一套稳定指纹（IMEI 通过 Luhn / MEID / IMSI / ICCID / 手机号 /
     serial / android_id / MAC），MULTI 持久化到 `<userDir>/fake/fingerprint.properties`，
     START_UP 每次启动重新生成；
@@ -65,7 +65,7 @@ hiddenapibypass / 现有 native 文件重定向 / 模块加载）上重写这些
   校验（含 xposed_init/native_init）落盘 `files/ratel/hot/modules/`，下次启动由 ModuleLoader
   加载全部热发模块（与 embed/dev 并存）。验收：`e2eHot`（宿主内 HTTP 服务 + 模拟器 10.0.2.2）
   全过。热发配置服务端需自建（旧 ratel.virjar.com 端点不在本仓库范围）。
-- [~] **P3 manager app + 群控** — 控制通道已实现：
+- [x] **P3 manager app + 群控**：
   - 目标 app 注入 `content://<pkg>.ratel.control` 的 ContentProvider（exported，manifest 由
     toolchain `InjectControlProvider` 注入；runtime `RatelControlProvider`）；
   - 方法覆盖 1.x AIDL：getClientInfo / getStatus / multiUserStatus / switchEnv / addUser /
@@ -97,7 +97,7 @@ hiddenapibypass / 现有 native 文件重定向 / 模块加载）上重写这些
     `appSignatureSha256` / `signatureOverrideSet`。注意：包管理器会缓存 PackageInfo，
     覆盖在重启进程后生效。验收：e2eCtl 断言 默认=原证书指纹 → 覆盖后=sha256(hello) →
     清除后恢复。
-- [~] **P5 Rposed/Xposed 兼容层 + SuperAppium** — Xposed 兼容层第一切片完成：
+- [x] **P5 Rposed/Xposed 兼容层 + SuperAppium**：
   - `de.robv.android.xposed.*`（plugin-base 源码，模块工程随源码编译）：IXposedHookLoadPackage /
     XC_MethodHook（MethodHookParam/Unhook）/ XC_MethodReplacement / XposedBridge
     （hookMethod/hookAllMethods/unhookMethod/log/getXposedVersion）/ XposedHelpers 常用子集 /
@@ -248,7 +248,8 @@ hiddenapibypass / 现有 native 文件重定向 / 模块加载）上重写这些
 
 | 领域 | 能力 | 验证 |
 |---|---|---|
-| 一机多号 | virtualEnvModel + libc 目录重定向 + MultiUser 隔离/切换/API | e2eVenv |
+| 一机多号 | virtualEnvModel + libc 目录重定向 + MultiUser 隔离/切换/API；
+  START_UP 启动清数据；INSTALL 重装清数据+重置指纹 | e2eVenv / e2eInstall |
 | envmock | 指纹（IMEI/MEID/IMSI/ICCID/手机号/serial/android_id/MAC/SSID/BSSID）、
   TelephonyManager/Settings/Build/SystemProperties/WifiInfo/LocationManager/MediaDrm/binder 代理层、
   native `__system_property_get`、时钟抖动、安装时间、apk/lib mtime、
@@ -268,4 +269,8 @@ hiddenapibypass / 现有 native 文件重定向 / 模块加载）上重写这些
 
 - 1.x 清单内的功能项已全部恢复。仅 **SuperAppium 的 `sekiro/` 可选子包**未移植
   （依赖外部 `com.virjar.sekiro` 与 fastjson，属远程调试集成而非 UI XPath 核心）。
-> 验证矩阵：API 37 模拟器全套 e2e 通过；API 33 模拟器全套 e2e 通过。
+> 验证矩阵：API 37 模拟器全套 e2e 通过；API 33 模拟器全套 e2e 通过；
+> 真机 Android 12（API 31，Xiaomi 22041216C，root）9 个 e2e 通过
+> （adb install 被 MIUI 拦截时回退 `su -c pm install`；provider 唤醒被 MIUI 拦截时
+> watchdog 回退 startActivity；e2eManager 守护拉起因 ROM 拦截跨应用唤醒/设备锁屏
+> 明确标 SKIP，其余断言通过）。

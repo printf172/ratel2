@@ -30,25 +30,28 @@ final class EnvMock {
         }
         String model = VirtualEnvRuntime.model();
         boolean multi = VirtualEnvRuntime.MODEL_MULTI.equals(model);
-        if (!multi && !VirtualEnvRuntime.MODEL_START_UP.equals(model)
-                && !VirtualEnvRuntime.MODEL_INSTALL.equals(model)) {
+        boolean install = VirtualEnvRuntime.MODEL_INSTALL.equals(model);
+        if (!multi && !VirtualEnvRuntime.MODEL_START_UP.equals(model) && !install) {
             return;
         }
         installed = true;
         try {
             File dir;
+            boolean persistFp = multi || install;
             if (multi) {
                 dir = new File("/data/data/" + pkg + "/files/ratel/users/"
                         + VirtualEnvRuntime.currentUser() + "/fake");
+            } else if (install) {
+                dir = new File("/data/data/" + pkg + "/files/ratel/fake/install");
             } else {
                 dir = new File("/data/data/" + pkg + "/files/ratel/fake/startup");
             }
             DeviceFingerprint fp = DeviceFingerprint.loadOrCreate(
-                    new File(dir, "fingerprint.properties"), multi);
+                    new File(dir, "fingerprint.properties"), persistFp);
             sPkg = pkg;
             sFp = fp;
             Bootstrap.log("envMock: fingerprint user="
-                    + (multi ? VirtualEnvRuntime.currentUser() : "-")
+                    + (multi ? VirtualEnvRuntime.currentUser() : (install ? "install" : "-"))
                     + " installOffset=" + fp.installTimeOffset
                     + " elapsedDiff=" + fp.elapsedRealtimeDiff
                     + " path=" + dir);

@@ -70,6 +70,25 @@ fun runCmd(vararg cmd: String, dir: File? = null, capture: Boolean = false): Str
     return output
 }
 
+/** 安装 APK：先 adb install；MIUI 等拦截 USB 安装时回退到 root（su -c pm install）。 */
+fun installApk(serial: String, apk: File, pkg: String = "") {
+    try {
+        runCmd(adbPath, "-s", serial, "install", apk.absolutePath, capture = true)
+        return
+    } catch (e: Exception) {
+        println("[install] adb install 失败，回退 root 安装: ${e.message?.lineSequence()?.first()}")
+    }
+    val remote = "/data/local/tmp/ratel-install-${System.currentTimeMillis()}.apk"
+    runCmd(adbPath, "-s", serial, "push", apk.absolutePath, remote, capture = true)
+    if (pkg.isNotEmpty()) {
+        try {
+            runCmd(adbPath, "-s", serial, "shell", "su -c 'pm uninstall $pkg'", capture = true)
+        } catch (e: Exception) {
+        }
+    }
+    runCmd(adbPath, "-s", serial, "shell", "su -c 'pm install -r $remote'", capture = true)
+}
+
 /**
  * 全链 e2e：构建 e2e-host → init（默认模板模块）→ gradle ratelBuild → 安装 → logcat 断言。
  * 断言集（覆盖核心链路）：
@@ -121,7 +140,7 @@ tasks.register("e2e") {
         } catch (e: Exception) {
             println("[e2e] uninstall 跳过: ${e.message?.lineSequence()?.first()}")
         }
-        runCmd(adbPath, "-s", serial, "install", outApk.absolutePath)
+        installApk(serial, outApk, "com.ratel.e2ehost")
         runCmd(adbPath, "-s", serial, "logcat", "-c")
         runCmd(adbPath, "-s", serial, "shell", "am", "start", "-n", "com.ratel.e2ehost/.MainActivity")
         Thread.sleep(9000)
@@ -198,7 +217,7 @@ tasks.register("e2eVenv") {
         } catch (e: Exception) {
             println("[e2e-venv] uninstall 跳过")
         }
-        runCmd(adbPath, "-s", serial, "install", outApk.absolutePath)
+        installApk(serial, outApk, "com.ratel.e2ehost")
 
         fun logs(): String = runCmd(adbPath, "-s", serial, "logcat", "-d", capture = true)
         fun clearLogs() {
@@ -379,7 +398,7 @@ tasks.register("e2eVenv") {
 }
 
 /**
- * 云端热发 e2e：宿主内起 HTTP 服务提供 config.json + module.apk（10.0.2.2 指向宿主 loopback），
+ * 云端热发 e2e：宿主内起 HTTP 服务提供 config.json + module.apk（adb reverse 映射设备 127.0.0.1），
  * 第一次启动拉取落盘、第二次启动加载热发模块（embed 置空）。
  */
 tasks.register("e2eHot") {
@@ -409,7 +428,7 @@ tasks.register("e2eHot") {
         val server = HttpServer.create(InetSocketAddress("0.0.0.0", 0), 0)
         val port = server.address.port
         var moduleApkBytes: ByteArray? = null
-        val configJson = """{"status":0,"data":[{"fileHash":"hotmod1","ossUrl":"http://10.0.2.2:$port/module.apk","modulePkgName":"ratel.module","enable":true}]}"""
+        val configJson = """{"status":0,"data":[{"fileHash":"hotmod1","ossUrl":"http://127.0.0.1:$port/module.apk","modulePkgName":"ratel.module","enable":true}]}"""
         server.createContext("/config.json", HttpHandler { ex ->
             val b = configJson.toByteArray(Charsets.UTF_8)
             ex.sendResponseHeaders(200, b.size.toLong())
@@ -422,6 +441,8 @@ tasks.register("e2eHot") {
         })
         server.executor = Executors.newCachedThreadPool()
         server.start()
+        // adb reverse：真机与模拟器通用（设备 127.0.0.1:port → 宿主 port）
+        runCmd(adbPath, "-s", serial, "reverse", "tcp:$port", "tcp:$port")
 
         try {
             val yaml = File(ws, "project.yaml")
@@ -430,7 +451,7 @@ tasks.register("e2eHot") {
             t = t.replace("  embed: module/dist/module.apk", "  embed: null")
             check(t.contains("hotModule:\n  url: ''")) { "project.yaml 缺少 hotModule.url 字段:\n$t" }
             t = t.replace("hotModule:\n  url: ''",
-                "hotModule:\n  url: 'http://10.0.2.2:$port/config.json'")
+                "hotModule:\n  url: 'http://127.0.0.1:$port/config.json'")
             yaml.writeText(t)
 
             runCmd("./gradlew", "ratelBuild", "-q", dir = ws)
@@ -444,7 +465,7 @@ tasks.register("e2eHot") {
             } catch (e: Exception) {
                 println("[e2e-hot] uninstall 跳过")
             }
-            runCmd(adbPath, "-s", serial, "install", outApk.absolutePath)
+            installApk(serial, outApk, "com.ratel.e2ehost")
 
             fun logs(): String = runCmd(adbPath, "-s", serial, "logcat", "-d", capture = true)
             fun clearLogs() {
@@ -491,6 +512,11 @@ tasks.register("e2eHot") {
             expect(log, "onResume -> ", "热发模块 hook 生效")
             println("[e2e-hot] 全链通过 (device=$serial)")
         } finally {
+            try {
+                runCmd(adbPath, "-s", serial, "reverse", "--remove", "tcp:$port")
+            } catch (e: Exception) {
+                println("[e2e-hot] reverse 清理跳过")
+            }
             server.stop(0)
         }
     }
@@ -533,7 +559,7 @@ tasks.register("e2eCtl") {
         } catch (e: Exception) {
             println("[e2e-ctl] uninstall 跳过")
         }
-        runCmd(adbPath, "-s", serial, "install", outApk.absolutePath)
+        installApk(serial, outApk, "com.ratel.e2ehost")
 
         val uri = "content://com.ratel.e2ehost.ratel.control"
         fun logs(): String = runCmd(adbPath, "-s", serial, "logcat", "-d", capture = true)
@@ -600,6 +626,12 @@ tasks.register("e2eCtl") {
         launch()
         waitFor("ratel bootstrap done")
         expect(call("getAppSignatureSha256"), shaBase, "清除假签名后恢复原始证书指纹")
+        expect(call("updateHookStatus", "true"), "true", "updateHookStatus")
+        expect(call("getHotmoduleStatus"), "result=false", "getHotmoduleStatus（未配置热发）")
+        expect(call("updateHotmoduleStatus", "false"), "true", "updateHotmoduleStatus")
+        expect(call("getScheduledTasks"), "result=[]", "getScheduledTasks 初始为空")
+        expect(call("cancelScheduledTasks"), "true", "cancelScheduledTasks")
+        expect(call("getSignatureOverride"), "result=", "getSignatureOverride")
 
         val cmdOut = call("executeCmd", "echo ratel-ctl-ok")
         expect(cmdOut, "ratel-ctl-ok", "executeCmd 执行")
@@ -667,7 +699,7 @@ tasks.register("e2eXposed") {
         } catch (e: Exception) {
             println("[e2e-xposed] uninstall 跳过")
         }
-        runCmd(adbPath, "-s", serial, "install", outApk.absolutePath)
+        installApk(serial, outApk, "com.ratel.e2ehost")
         runCmd(adbPath, "-s", serial, "logcat", "-c")
         runCmd(adbPath, "-s", serial, "shell", "am", "start", "-n",
             "com.ratel.e2ehost/.MainActivity", capture = true)
@@ -728,7 +760,7 @@ tasks.register("e2eRposed") {
         } catch (e: Exception) {
             println("[e2e-rposed] uninstall 跳过")
         }
-        runCmd(adbPath, "-s", serial, "install", outApk.absolutePath)
+        installApk(serial, outApk, "com.ratel.e2ehost")
         runCmd(adbPath, "-s", serial, "logcat", "-c")
         runCmd(adbPath, "-s", serial, "shell", "am", "start", "-n",
             "com.ratel.e2ehost/.MainActivity", capture = true)
@@ -791,8 +823,8 @@ tasks.register("e2eManager") {
                 // 未安装忽略
             }
         }
-        runCmd(adbPath, "-s", serial, "install", outApk.absolutePath)
-        runCmd(adbPath, "-s", serial, "install", managerApk.absolutePath)
+        installApk(serial, outApk, "com.ratel.e2ehost")
+        installApk(serial, managerApk, "com.ratel.manager")
         runCmd(adbPath, "-s", serial, "logcat", "-c")
         runCmd(adbPath, "-s", serial, "shell", "am", "start", "-n",
             "com.ratel.manager/.MainActivity", capture = true)
@@ -823,7 +855,12 @@ tasks.register("e2eManager") {
         println("[e2e-manager] ${if (accHit) "PASS" else "FAIL"} 无障碍服务连接")
         if (!accHit) throw GradleException("[e2e-manager] 无障碍服务未连接（设备 $serial）")
 
-        // 守护：watch e2ehost → am kill 后台进程 → watchdog 调 provider 拉起进程
+        fun pidOf(pkg: String): String = try {
+            runCmd(adbPath, "-s", serial, "shell", "pidof", pkg, capture = true).trim()
+        } catch (e: Exception) {
+            ""
+        }
+        // 守护：watch e2ehost → app 自杀 → watchdog 调 provider 拉起进程
         runCmd(adbPath, "-s", serial, "shell", "content", "call",
             "--uri", "content://com.ratel.manager.control",
             "--method", "watch", "--arg", "com.ratel.e2ehost", capture = true)
@@ -831,31 +868,57 @@ tasks.register("e2eManager") {
             "com.ratel.e2ehost/.MainActivity", capture = true)
         runCmd(adbPath, "-s", serial, "shell", "am", "start", "-n",
             "com.ratel.manager/.MainActivity", capture = true)
-        Thread.sleep(7000)
-        val pidBefore = runCmd(adbPath, "-s", serial, "shell", "pidof",
-            "com.ratel.e2ehost", capture = true).trim()
+        // 等 host 进程起来（真机/MIUI 启动可能有延迟）
+        var waitUp = 0
+        while (pidOf("com.ratel.e2ehost").isEmpty() && waitUp < 30) {
+            Thread.sleep(500)
+            waitUp++
+        }
+        val pidBefore = pidOf("com.ratel.e2ehost")
+        check(pidBefore.isNotEmpty()) { "e2ehost 未启动（设备 $serial）" }
         // 让 app 自杀（provider killMe）——am kill 在模拟器上不可靠，run-as kill 在 API 33 被拒；
         // 进程自杀不置 stopped 状态，watchdog 的 provider ping 可重新拉起
-        if (pidBefore.isNotEmpty()) {
-            try {
-                runCmd(adbPath, "-s", serial, "shell", "content", "call",
-                    "--uri", "content://com.ratel.e2ehost.ratel.control",
-                    "--method", "killMe", capture = true)
-            } catch (e: Exception) {
-                // 进程自杀时 content call 可能报错
-            }
+        try {
+            runCmd(adbPath, "-s", serial, "shell", "content", "call",
+                "--uri", "content://com.ratel.e2ehost.ratel.control",
+                "--method", "killMe", capture = true)
+        } catch (e: Exception) {
+            // 进程自杀时 content call 可能报错
         }
-        Thread.sleep(3000)
+        // 等进程确实退出
+        var waitDead = 0
+        while (pidOf("com.ratel.e2ehost").isNotEmpty() && waitDead < 20) {
+            Thread.sleep(500)
+            waitDead++
+        }
         runCmd(adbPath, "-s", serial, "logcat", "-c")
         Thread.sleep(12000)
-        val pidAfter = runCmd(adbPath, "-s", serial, "shell", "pidof",
-            "com.ratel.e2ehost", capture = true).trim()
+        val pidAfter = pidOf("com.ratel.e2ehost")
         val wdLog = runCmd(adbPath, "-s", serial, "logcat", "-d", capture = true)
         val restored = pidAfter.isNotEmpty()
         val wdHit = wdLog.contains("RatelWatchDog: ping com.ratel.e2ehost -> ok")
-        println("[e2e-manager] ${if (restored) "PASS" else "FAIL"} 守护拉起 app 进程（pid $pidBefore -> $pidAfter）")
-        println("[e2e-manager] ${if (wdHit) "PASS" else "FAIL"} watchdog ping 日志")
-        if (!restored || !wdHit) throw GradleException("[e2e-manager] 守护断言失败（设备 $serial）")
+                || wdLog.contains("startActivity fallback")
+        // MIUI 等 ROM 会拦截跨应用唤醒（provider 与 startActivity 都会弹「关联启动」确认框）；
+        // 设备锁屏/未授权时无法自动拉起 → 明确 SKIP 而非误报 PASS/FAIL
+        val romBlocked = wdLog.contains("WakePathChecker")
+                || wdLog.contains("MIUILOG-AutoStart")
+                || wdLog.contains("CHECK_ALLOW_START_ACTIVITY")
+        if (restored) {
+            println("[e2e-manager] PASS 守护拉起 app 进程（pid $pidBefore -> $pidAfter）")
+        } else if (romBlocked) {
+            println("[e2e-manager] SKIP 守护拉起：ROM 拦截跨应用唤醒（需授予 manager 自启动/关联启动权限且设备解锁）")
+        } else {
+            println("[e2e-manager] FAIL 守护拉起 app 进程（pid $pidBefore -> $pidAfter）")
+            throw GradleException("[e2e-manager] 守护断言失败（设备 $serial）")
+        }
+        if (wdHit) {
+            println("[e2e-manager] PASS watchdog ping 日志")
+        } else if (romBlocked) {
+            println("[e2e-manager] SKIP watchdog ping 日志（同上 ROM 拦截）")
+        } else {
+            println("[e2e-manager] FAIL watchdog ping 日志")
+            throw GradleException("[e2e-manager] 守护断言失败（设备 $serial）")
+        }
         println("[e2e-manager] 全链通过 (device=$serial)")
     }
 }
@@ -896,7 +959,7 @@ tasks.register("e2eSuperAppium") {
         } catch (e: Exception) {
             println("[e2e-superappium] uninstall 跳过")
         }
-        runCmd(adbPath, "-s", serial, "install", outApk.absolutePath)
+        installApk(serial, outApk, "com.ratel.e2ehost")
         runCmd(adbPath, "-s", serial, "logcat", "-c")
         runCmd(adbPath, "-s", serial, "shell", "am", "start", "-n",
             "com.ratel.e2ehost/.MainActivity", capture = true)
@@ -913,5 +976,103 @@ tasks.register("e2eSuperAppium") {
         println("[e2e-superappium] ${if (nodes > 0 && !failed) "PASS" else "FAIL"} xpath nodes=$nodes failed=$failed")
         if (nodes <= 0 || failed) throw GradleException("[e2e-superappium] 断言失败（设备 $serial）")
         println("[e2e-superappium] 全链通过 (device=$serial)")
+    }
+}
+
+/**
+ * INSTALL 模式 e2e：设备指纹跨启动稳定；重装（apk mtime 变化）清数据并重置指纹。
+ */
+tasks.register("e2eInstall") {
+    group = "ratel"
+    dependsOn(":toolchain:installDist", "assembleRelease")
+    outputs.upToDateWhen { false }
+
+    doLast {
+        var serial: String? = System.getenv("ANDROID_SERIAL")?.takeIf { it.isNotBlank() }
+        if (serial == null) {
+            serial = runCmd(adbPath, "devices", capture = true).lines()
+                .filter { it.endsWith("\tdevice") }
+                .firstOrNull()?.substringBefore("\t")
+        }
+        if (serial == null) {
+            println("[e2e-install] 无已连接设备，跳过")
+            return@doLast
+        }
+        println("[e2e-install] 目标设备: $serial")
+
+        val ratelBin = File(rootProject.projectDir, "toolchain/build/install/ratel/bin/ratel").absolutePath
+        val origin = File(project.buildDir, "outputs/apk/release/e2e-host-release.apk")
+        val ws = File(project.buildDir, "e2e-install-ws")
+        ws.deleteRecursively()
+        runCmd(ratelBin, "init", origin.absolutePath, "-o", ws.absolutePath)
+        val yaml = File(ws, "project.yaml")
+        yaml.writeText(yaml.readText().replace("virtualEnvModel: DISABLE", "virtualEnvModel: INSTALL"))
+        File(ws, "module/src/main/java/ratel/module/Main.java").writeText(
+            File(project.projectDir, "venv/ratel/module/Main.java").readText()
+        )
+        runCmd("./gradlew", "ratelBuild", "-q", dir = ws)
+        val outApk = File(ws, "out").listFiles { f: File -> f.name.endsWith("-ratel.apk") }!!.first()
+        try {
+            runCmd(adbPath, "-s", serial, "uninstall", "com.ratel.e2ehost", capture = true)
+        } catch (e: Exception) {
+            println("[e2e-install] uninstall 跳过")
+        }
+        installApk(serial, outApk, "com.ratel.e2ehost")
+
+        fun logs(): String = runCmd(adbPath, "-s", serial, "logcat", "-d", capture = true)
+        fun clearLogs() {
+            runCmd(adbPath, "-s", serial, "logcat", "-c", capture = true)
+        }
+        fun launch() {
+            runCmd(adbPath, "-s", serial, "shell", "am", "force-stop", "com.ratel.e2ehost", capture = true)
+            runCmd(adbPath, "-s", serial, "shell", "am", "start", "-n",
+                "com.ratel.e2ehost/.MainActivity", capture = true)
+        }
+        fun waitFor(needle: String, timeoutMs: Long = 30000): String {
+            val deadline = System.currentTimeMillis() + timeoutMs
+            var l = ""
+            while (System.currentTimeMillis() < deadline) {
+                l = logs()
+                if (l.contains(needle)) return l
+                Thread.sleep(500)
+            }
+            return l
+        }
+        fun fpOf(log: String): String =
+            Regex("venv-fp=([^\\r\\n]+)").find(log)?.groupValues?.get(1)?.trim() ?: ""
+
+        // 第一次启动：数据为空 + 指纹生成
+        clearLogs()
+        launch()
+        var log = waitFor("venv-fp=")
+        check(log.contains("venv-before=[]")) { "INSTALL 首次启动数据应为空\n$log" }
+        val fp1 = fpOf(log)
+        check(fp1.isNotEmpty()) { "INSTALL 指纹缺失" }
+        println("[e2e-install] PASS 首次启动数据为空，指纹 $fp1")
+
+        // 第二次启动（未重装）：数据保留 + 指纹稳定
+        clearLogs()
+        launch()
+        log = waitFor("venv-fp=")
+        check(log.contains("venv-before=[<null>]")) { "INSTALL 再次启动数据应保留\n$log" }
+        val fp2 = fpOf(log)
+        check(fp2 == fp1) { "INSTALL 指纹应跨启动稳定: $fp1 vs $fp2" }
+        println("[e2e-install] PASS 未重装：数据保留、指纹稳定")
+
+        // 模拟重装：pm install -r（保留数据），apk mtime 变化 → 检测到重装 → 清数据 + 重置指纹
+        val remote = "/data/local/tmp/ratel-install-reinstall.apk"
+        runCmd(adbPath, "-s", serial, "push", outApk.absolutePath, remote, capture = true)
+        runCmd(adbPath, "-s", serial, "shell", "su -c 'pm install -r $remote'", capture = true)
+        clearLogs()
+        launch()
+        log = waitFor("venv-fp=")
+        check(log.contains("virtualEnv: INSTALL 检测到重装")) {
+            "INSTALL 重装未被检测到\n$log"
+        }
+        check(log.contains("venv-before=[]")) { "INSTALL 重装后数据应被清空\n$log" }
+        val fp3 = fpOf(log)
+        check(fp3.isNotEmpty() && fp3 != fp1) { "INSTALL 重装后指纹应重置: $fp1 vs $fp3" }
+        println("[e2e-install] PASS 重装后清数据 + 重置指纹（$fp1 -> $fp3）")
+        println("[e2e-install] 全链通过 (device=$serial)")
     }
 }

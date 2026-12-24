@@ -270,7 +270,15 @@ init 生成标准 gradle 工程，全部产物走 AGP 标准链路（禁手写 d
 ./gradlew :examples:e2e-host:e2eRposed      # Rposed 兼容层（1.x 入口 + hook，需设备）
 ./gradlew :examples:e2e-host:e2eSuperAppium # SuperAppium UI XPath 引擎（需设备）
 ./gradlew :examples:e2e-host:e2eManager     # manager 扫描受管应用（需设备）
+./gradlew :examples:e2e-host:e2eInstall     # INSTALL 模式（重装清数据+重置指纹，需设备）
 ```
+
+真机注意：MIUI 等 ROM 会拦截 `adb install`（INSTALL_FAILED_USER_RESTRICTED）——脚本里的
+`installApk` 会回退 `adb push` + `su -c 'pm install -r'`；前台 manager 的 provider 唤醒被
+ROM 拦截时 watchdog 回退 `startActivity`（MIUI 会弹「关联启动」确认框，设备锁屏时无法
+自动允许）——e2eManager 检测到该 ROM 拦截时把守护拉起标 SKIP 而不是 PASS/FAIL。真机验证
+范围：Android 12（API 31，Xiaomi 22041216C，root）9 个 e2e 通过（manager 守护项 SKIP）；
+API 33/37 模拟器通过；更老/更新版本未逐一验证。
 
 - 环境：JDK 17+ / android-37 / NDK 30.0.16248370 / CMake 3.31.6。runtime 为 AGP
   `com.android.application` + `multiDexEnabled=false`（遮蔽要求恰一个 classes.dex），

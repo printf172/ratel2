@@ -62,7 +62,7 @@ final class VirtualEnvRuntime implements j {
      *
      * @param processName 当前进程名（START_UP 仅在主进程清数据）
      */
-    static void init(String packageName, RuntimeConfig cfg, String processName) {
+    static void init(String packageName, RuntimeConfig cfg, String processName, String apkPath) {
         pkg = packageName;
         File ratelDir = new File("/data/data/" + pkg + "/files/ratel");
         ratelDir.mkdirs();
@@ -91,6 +91,23 @@ final class VirtualEnvRuntime implements j {
             boolean mainProcess = processName == null || processName.equals(packageName);
             if (mainProcess) {
                 clearDataExceptRatel();
+            }
+        } else if (MODEL_INSTALL.equals(model)) {
+            // INSTALL：设备指纹跨启动稳定，检测到重装（apk mtime 变化）时清数据 + 重置指纹
+            boolean mainProcess = processName == null || processName.equals(packageName);
+            if (mainProcess && apkPath != null) {
+                long apkTime = new File(apkPath).lastModified();
+                String prev = state.getProperty("installId");
+                if (prev == null) {
+                    state.setProperty("installId", String.valueOf(apkTime));
+                    saveState();
+                } else if (!prev.equals(String.valueOf(apkTime))) {
+                    state.setProperty("installId", String.valueOf(apkTime));
+                    saveState();
+                    clearDataExceptRatel();
+                    deleteRecursively(new File("/data/data/" + pkg + "/files/ratel/fake/install"));
+                    Bootstrap.log("virtualEnv: INSTALL 检测到重装，已清数据并重置指纹");
+                }
             }
         }
 

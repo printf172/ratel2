@@ -45,6 +45,17 @@ public class WatchDogService extends Service {
                 result = res == null ? "null" : "ok";
             } catch (Throwable t) {
                 result = "err:" + t;
+                // provider 拉不起（系统拒跨应用唤醒 / 进程状态异常）→ 回退 startActivity 引导 app
+                try {
+                    Intent li = getPackageManager().getLaunchIntentForPackage(pkg);
+                    if (li != null) {
+                        li.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        startActivity(li);
+                        result = result + " (startActivity fallback)";
+                    }
+                } catch (Throwable t2) {
+                    result = result + " fallback fail:" + t2;
+                }
             }
             Log.i(TAG, "ping " + pkg + " -> " + result);
         }
