@@ -6,9 +6,7 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.Settings;
-import android.text.InputType;
 import android.util.Log;
-import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
@@ -22,9 +20,8 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * 受管应用详情（1.x RatelAppDetailActivity 的轻量重建）：
- * 状态、环境模型、一机多号用户管理、证书/假签名、热发开关、定时任务、守护开关、杀死进程。
- * 全部经 &lt;pkg&gt;.ratel.control provider 调用。
+ * 受管应用详情（hacker 终端风，1.x RatelAppDetailActivity 轻量重建）：
+ * 状态、环境模型、一机多号、证书/假签名、热发、定时任务、守护、杀死进程。
  */
 public class AppDetailActivity extends Activity {
 
@@ -36,6 +33,7 @@ public class AppDetailActivity extends Activity {
     private String label;
 
     private TextView statusView;
+    private LinearLayout modelRow;
     private LinearLayout usersBox;
     private TextView certView;
     private TextView tasksView;
@@ -55,110 +53,113 @@ public class AppDetailActivity extends Activity {
         setTitle(label);
 
         ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(Ui.BG);
+        scroll.setFillViewport(true);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        int pad = dp(12);
+        int pad = Ui.dp(this, 14);
         root.setPadding(pad, pad, pad, pad);
         scroll.addView(root, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        TextView head = new TextView(this);
-        head.setText(label + "\n" + pkg);
-        head.setTextSize(18);
+        LinearLayout head = Ui.card(this, true);
+        head.addView(Ui.tv(this, "\u25B8 " + label, Ui.ACCENT, 18, true));
+        head.addView(Ui.tv(this, pkg, Ui.DIM, 11, false));
         root.addView(head);
 
-        root.addView(sectionTitle("状态"));
-        statusView = new TextView(this);
-        root.addView(statusView);
-        Button refresh = new Button(this);
-        refresh.setText("刷新状态");
-        refresh.setOnClickListener(v -> refresh());
-        root.addView(refresh);
+        root.addView(Ui.section(this, "STATUS"));
+        LinearLayout statusCard = Ui.card(this, false);
+        statusView = Ui.tv(this, "$ loading ...", Ui.TEXT, 12, false);
+        statusView.setTextIsSelectable(true);
+        statusCard.addView(statusView);
+        statusCard.addView(Ui.btn(this, "> REFRESH STATUS", true, v -> refresh()));
+        root.addView(statusCard);
 
-        root.addView(sectionTitle("环境模型（重启 app 生效）"));
-        LinearLayout modelRow = new LinearLayout(this);
+        root.addView(Ui.section(this, "ENV MODEL (restart app to take effect)"));
+        LinearLayout modelCard = Ui.card(this, false);
+        modelRow = new LinearLayout(this);
         modelRow.setOrientation(LinearLayout.HORIZONTAL);
-        for (String m : new String[]{"DISABLE", "START_UP", "INSTALL", "MULTI"}) {
-            Button b = new Button(this);
-            b.setText(m);
-            b.setOnClickListener(v -> callToast("switchEnvModel", m));
-            modelRow.addView(b, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        }
-        root.addView(modelRow);
+        modelCard.addView(modelRow);
+        root.addView(modelCard);
 
-        root.addView(sectionTitle("一机多号"));
+        root.addView(Ui.section(this, "MULTI-USER"));
+        LinearLayout usersCard = Ui.card(this, false);
         usersBox = new LinearLayout(this);
         usersBox.setOrientation(LinearLayout.VERTICAL);
-        root.addView(usersBox);
+        usersCard.addView(usersBox);
+        root.addView(usersCard);
 
-        root.addView(sectionTitle("证书 / 假签名（设置后重启 app 生效）"));
-        certView = new TextView(this);
-        root.addView(certView);
-        Button setSig = new Button(this);
-        setSig.setText("设置假签名（base64 DER）");
-        setSig.setOnClickListener(v -> prompt("设置假签名（base64 编码的证书 DER）", "base64",
-                "", "setSignatureOverride"));
-        root.addView(setSig);
-        Button clearSig = new Button(this);
-        clearSig.setText("清除假签名");
-        clearSig.setOnClickListener(v -> callToast("clearSignatureOverride", null));
-        root.addView(clearSig);
+        root.addView(Ui.section(this, "CERT / FAKE SIGNATURE (restart app to take effect)"));
+        LinearLayout certCard = Ui.card(this, false);
+        certView = Ui.tv(this, "$ loading ...", Ui.TEXT, 11, false);
+        certView.setTextIsSelectable(true);
+        certCard.addView(certView);
+        LinearLayout certBtns = new LinearLayout(this);
+        certBtns.setOrientation(LinearLayout.HORIZONTAL);
+        certBtns.addView(Ui.smallBtn(this, "SET FAKE", v ->
+                        prompt("SET FAKE SIGNATURE (base64 DER)", "base64", "",
+                                "setSignatureOverride")),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        certBtns.addView(Ui.smallBtn(this, "CLEAR FAKE", v ->
+                        callToast("clearSignatureOverride", null)),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        certCard.addView(certBtns);
+        root.addView(certCard);
 
-        root.addView(sectionTitle("热发 / 守护"));
-        hotSwitch = new Switch(this);
-        hotSwitch.setText("热发模块");
+        root.addView(Ui.section(this, "HOT / WATCHDOG"));
+        LinearLayout hotCard = Ui.card(this, false);
+        hotSwitch = Ui.sw(this, "hot module");
         hotSwitch.setOnCheckedChangeListener((btn, checked) -> {
             if (!rendering) {
                 callToast("updateHotmoduleStatus", String.valueOf(checked));
             }
         });
-        root.addView(hotSwitch);
-        watchSwitch = new Switch(this);
-        watchSwitch.setText("守护（进程死亡后拉起）");
+        hotCard.addView(hotSwitch);
+        watchSwitch = Ui.sw(this, "watchdog (revive on death)");
         watchSwitch.setOnCheckedChangeListener((btn, checked) -> {
             if (!rendering) {
                 setWatch(checked);
             }
         });
-        root.addView(watchSwitch);
+        hotCard.addView(watchSwitch);
+        root.addView(hotCard);
 
-        root.addView(sectionTitle("定时任务（action=…,arg=…,delayMs=…）"));
-        tasksView = new TextView(this);
-        root.addView(tasksView);
-        Button addTask = new Button(this);
-        addTask.setText("添加定时任务");
-        addTask.setOnClickListener(v -> prompt("定时任务 spec", "action=switchEnv,arg=user_1,delayMs=5000",
-                "action=switchEnv,arg=user_1,delayMs=5000", "scheduleTask"));
-        root.addView(addTask);
-        Button clearTask = new Button(this);
-        clearTask.setText("取消定时任务");
-        clearTask.setOnClickListener(v -> callToast("cancelScheduledTasks", null));
-        root.addView(clearTask);
+        root.addView(Ui.section(this, "SCHEDULED TASKS"));
+        LinearLayout taskCard = Ui.card(this, false);
+        tasksView = Ui.tv(this, "$ loading ...", Ui.DIM, 11, false);
+        tasksView.setTextIsSelectable(true);
+        taskCard.addView(tasksView);
+        LinearLayout taskBtns = new LinearLayout(this);
+        taskBtns.setOrientation(LinearLayout.HORIZONTAL);
+        taskBtns.addView(Ui.smallBtn(this, "ADD TASK", v ->
+                        prompt("TASK SPEC (action=…,arg=…,delayMs=…)",
+                                "action=switchEnv,arg=user_1,delayMs=5000",
+                                "action=switchEnv,arg=user_1,delayMs=5000",
+                                "scheduleTask")),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        taskBtns.addView(Ui.smallBtn(this, "CLEAR TASKS", v ->
+                        callToast("cancelScheduledTasks", null)),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        taskCard.addView(taskBtns);
+        root.addView(taskCard);
 
-        root.addView(sectionTitle("其他"));
-        Button kill = new Button(this);
-        kill.setText("杀死进程");
-        kill.setOnClickListener(v -> callToast("killMe", null));
-        root.addView(kill);
-        Button acc = new Button(this);
-        acc.setText("无障碍服务设置");
-        acc.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
-        root.addView(acc);
+        root.addView(Ui.section(this, "MISC"));
+        LinearLayout miscCard = Ui.card(this, false);
+        LinearLayout miscRow = new LinearLayout(this);
+        miscRow.setOrientation(LinearLayout.HORIZONTAL);
+        miscRow.addView(Ui.smallBtn(this, "KILL APP", v -> callToast("killMe", null)),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        miscRow.addView(Ui.smallBtn(this, "ACCESSIBILITY", v ->
+                        startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        miscCard.addView(miscRow);
+        root.addView(miscCard);
+
+        root.addView(Ui.tv(this, "// provider: content://" + pkg + ".ratel.control",
+                Ui.DIM, 10, false));
 
         setContentView(scroll);
         refresh();
-    }
-
-    private int dp(int v) {
-        return (int) (v * getResources().getDisplayMetrics().density);
-    }
-
-    private TextView sectionTitle(String t) {
-        TextView tv = new TextView(this);
-        tv.setText(t);
-        tv.setTextSize(14);
-        tv.setPadding(0, dp(12), 0, dp(4));
-        return tv;
     }
 
     private void refresh() {
@@ -177,34 +178,43 @@ public class AppDetailActivity extends Activity {
         rendering = true;
         String model = "";
         String nowUser = "";
-        String cert = "";
+        String originSha = "";
+        String appSha = "";
+        boolean overridden = false;
         try {
             JSONObject st = new JSONObject(status);
             model = st.optString("virtualEnvModel", "");
             nowUser = st.optString("nowUser", "");
+            originSha = st.optString("originCertSha256", "");
+            appSha = st.optString("appSignatureSha256", "");
+            overridden = st.optBoolean("signatureOverrideSet", false);
             StringBuilder sb = new StringBuilder();
-            sb.append("模型: ").append(model).append('\n');
-            sb.append("当前用户: ").append(nowUser).append('\n');
-            sb.append("进程: ").append(st.optString("processName", "")).append('\n');
-            sb.append("pid: ").append(st.optInt("pid", -1)).append('\n');
-            sb.append("热发: ").append(st.optBoolean("hotModuleEnabled", false) ? "开" : "关").append('\n');
-            sb.append("原始证书: ").append(st.optInt("originCertCount", 0)).append(" 张\n");
-            String originSha = st.optString("originCertSha256", "");
-            String appSha = st.optString("appSignatureSha256", "");
-            boolean overridden = st.optBoolean("signatureOverrideSet", false);
-            sb.append("原始证书指纹: ").append(originSha).append('\n');
-            sb.append("当前签名指纹: ").append(appSha).append('\n');
-            sb.append("假签名覆盖: ").append(overridden ? "是" : "否");
+            sb.append("$ model   : ").append(model).append('\n');
+            sb.append("$ user    : ").append(nowUser.isEmpty() ? "-" : nowUser).append('\n');
+            sb.append("$ process : ").append(st.optString("processName", "")).append('\n');
+            sb.append("$ pid     : ").append(st.optInt("pid", -1)).append('\n');
+            sb.append("$ hot     : ").append(st.optBoolean("hotModuleEnabled", false) ? "ON" : "off").append('\n');
+            sb.append("$ certs   : ").append(st.optInt("originCertCount", 0)).append('\n');
+            sb.append("$ origin  : ").append(originSha).append('\n');
+            sb.append("$ appSig  : ").append(appSha).append('\n');
+            sb.append("$ fakeSig : ").append(overridden ? "ON" : "off");
             statusView.setText(sb.toString());
-            certView.setText("原始证书指纹: " + originSha + "\n当前签名指纹: " + appSha
-                    + "\n假签名覆盖: " + (overridden ? "是" : "否"));
+            certView.setText("$ origin : " + originSha + "\n$ appSig : " + appSha
+                    + "\n$ fakeSig: " + (overridden ? "ON" : "off"));
         } catch (Throwable t) {
-            statusView.setText("状态解析失败: " + t + "\n" + status);
-            certView.setText("状态解析失败");
+            statusView.setText("$ parse error: " + t + "\n" + status);
+            certView.setText("$ parse error: " + t);
         }
 
-        // 用户列表
-        rendering = true;
+        // 环境模型按钮（当前项高亮）
+        modelRow.removeAllViews();
+        for (String m : new String[]{"DISABLE", "START_UP", "INSTALL", "MULTI"}) {
+            boolean cur = m.equals(model);
+            modelRow.addView(Ui.btn(this, cur ? "[" + m + "]" : m, cur, v -> callToast("switchEnvModel", m)),
+                    new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        }
+
+        // 一机多号
         usersBox.removeAllViews();
         String currentUser = "";
         String disableApi = "false";
@@ -219,35 +229,26 @@ public class AppDetailActivity extends Activity {
             }
         } catch (Throwable ignored) {
         }
-        TextView userInfo = new TextView(this);
-        userInfo.setText("模式: " + model + "    当前用户: " + currentUser);
-        usersBox.addView(userInfo);
+        usersBox.addView(Ui.tv(this, "$ model: " + model + "   user: "
+                + (currentUser.isEmpty() ? "-" : currentUser), Ui.DIM, 11, false));
         for (int i = 0; i < users.length(); i++) {
             final String u = users.optString(i, "");
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
-            TextView name = new TextView(this);
-            name.setText(u + (u.equals(currentUser) ? "  (当前)" : ""));
-            row.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            TextView name = Ui.tv(this, u + (u.equals(currentUser) ? "  (current)" : ""),
+                    u.equals(currentUser) ? Ui.ACCENT : Ui.TEXT, 12, true);
+            row.addView(name, new LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             if (!u.equals(currentUser)) {
-                Button sw = new Button(this);
-                sw.setText("切换");
-                sw.setOnClickListener(v -> callToast("switchEnv", u));
-                row.addView(sw);
+                row.addView(Ui.smallBtn(this, "SWITCH", v -> callToast("switchEnv", u)));
             }
-            Button rm = new Button(this);
-            rm.setText("删除");
-            rm.setOnClickListener(v -> confirm(() -> callToast("removeUser", u)));
-            row.addView(rm);
+            row.addView(Ui.smallBtn(this, "DEL", v -> confirm(() -> callToast("removeUser", u))));
             usersBox.addView(row);
         }
         if ("MULTI".equals(model)) {
-            Button add = new Button(this);
-            add.setText("添加用户");
-            add.setOnClickListener(v -> prompt("添加用户", "userId", "user_2", "addUser"));
-            usersBox.addView(add);
-            apiSwitch = new Switch(this);
-            apiSwitch.setText("禁用 API 切换（disableApiSwitch）");
+            usersBox.addView(Ui.smallBtn(this, "+ ADD USER",
+                    v -> prompt("ADD USER", "userId", "user_2", "addUser")));
+            apiSwitch = Ui.sw(this, "disable API switch");
             apiSwitch.setChecked("true".equals(disableApi));
             apiSwitch.setOnCheckedChangeListener((btn, checked) -> {
                 if (!rendering) {
@@ -258,12 +259,9 @@ public class AppDetailActivity extends Activity {
         }
 
         // 热发 / 守护 / 任务
-        try {
-            hotSwitch.setChecked("true".equalsIgnoreCase(hot));
-        } catch (Throwable ignored) {
-        }
+        hotSwitch.setChecked("true".equalsIgnoreCase(hot));
         watchSwitch.setChecked(watched);
-        tasksView.setText("待执行: " + tasks);
+        tasksView.setText("$ pending: " + tasks);
 
         rendering = false;
     }
@@ -283,8 +281,7 @@ public class AppDetailActivity extends Activity {
     }
 
     private void prompt(String title, String hint, String def, String method) {
-        EditText input = new EditText(this);
-        input.setInputType(InputType.TYPE_CLASS_TEXT);
+        EditText input = Ui.input(this);
         input.setHint(hint);
         input.setText(def);
         new AlertDialog.Builder(this)

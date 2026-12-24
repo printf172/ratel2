@@ -186,7 +186,8 @@ getHotmoduleStatus / updateHotmoduleStatus / killMe / executeCmd / updateHookSta
 `examples/manager`（`com.ratel.manager`）扫描该 meta-data（`getInstalledApplications` 须带
 `GET_META_DATA`，否则 metaData 为 null），列表（标 `[守护中]`）+ 详情页 `AppDetailActivity`
 （状态、环境模型、一机多号用户、证书/假签名、热发/守护开关、定时任务、杀进程、无障碍），
-经 provider 做控制。e2e：`./gradlew :examples:e2e-host:e2eManager`。
+经 provider 做控制；界面为 hacker 终端风（`Ui.java`：暗底/等宽/绿色，Manifest 用
+`Theme.Material.NoActionBar`）。e2e：`./gradlew :examples:e2e-host:e2eManager`。
 e2e：`./gradlew :examples:e2e-host:e2eManager`。
 
 定时任务：runtime `TaskScheduler`（主进程 Timer；任务存 state `scheduledTasks`；provider
