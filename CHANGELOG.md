@@ -1,0 +1,34 @@
+# Changelog
+
+本文件记录 `restore-1x` 分支的改动：在 ratel 2.0 上恢复 ratel 1.x 被砍能力。
+设计、差距分析、剩余项见 [docs/restore-1x-features.md](docs/restore-1x-features.md)。
+
+## [2026-12-24] 恢复 1.x 被砍能力（restore-1x）
+
+- **一机多号**（P0+P1）
+  - `project.yaml` 新增 `virtualEnvModel: DISABLE|START_UP|INSTALL|MULTI`（→ ratel-config.json）
+  - native 目录级重定向 + 白名单（libc hook 覆盖 open/openat/stat/access/mkdir/unlink/rename/opendir 等）
+  - 数据按用户隔离到 `files/ratel/users/<userId>/{data,de}/`；状态 `files/ratel/state.properties`
+  - 模块 API：`com.ratel.api.j` + 桥 `h.b` + `com.ratel.plugin.VirtualEnv`
+  - 验证：`e2eVenv`（MULTI 切换/隔离/回切）
+- **envmock 设备伪装**（P2，分三切片）
+  - 每用户 `DeviceFingerprint`（IMEI/MEID/IMSI/ICCID/手机号/serial/android_id/MAC/SSID/BSSID/定位/MediaDrm）
+  - Java before-hook：TelephonyManager、Settings、Build.getSerial、SystemProperties、WifiInfo、
+    LocationManager、MediaDrm、binder 代理层
+  - native `__system_property_get` hook
+  - 验证：`e2eVenv`（指纹已伪装/跨用户不同/同用户稳定/定位/native 属性）
+- **群控控制通道 + manager app**（P3）
+  - 受管 app 注入 `content://<pkg>.ratel.control` provider（1.x AIDL 方法集）+ `com.ratel.managed` meta-data
+  - `examples/manager`（com.ratel.manager）：扫描受管应用 + 操作对话框（状态/切换用户/增删用户/切换模型/杀进程）
+  - 验证：`e2eCtl`、`e2eManager`
+- **云端热发**（P4）
+  - `project.yaml` `hotModule.url` → 主进程异步拉取配置、下载校验落盘、下次启动加载
+  - 验证：`e2eHot`（Gradle 内 HttpServer + 模拟器 10.0.2.2）
+- **Xposed / Rposed 兼容层**（P5，部分）
+  - `de.robv.android.xposed.*` 最小 API + `com.virjar.ratel.api.rposed.*` 别名包
+  - ModuleLoader 识别两种外部入口并回调；模块工程 proguard keep 兼容类
+  - 验证：`e2eXposed`、`e2eRposed`
+- **验证矩阵**：API 37 模拟器全套 e2e 通过；API 33 模拟器全套 e2e 通过
+  （e2e / e2eVenv / e2eHot / e2eCtl / e2eXposed / e2eRposed / e2eManager）
+- **待补**：TimeFake、网络/文件特征；manager 证书管理/定时任务/无障碍/守护；
+  SuperAppium、构造器 hook、invokeOriginalMethod。

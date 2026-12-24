@@ -71,6 +71,9 @@ hiddenapibypass / 现有 native 文件重定向 / 模块加载）上重写这些
     runtime 同时识别两种入口；验收：`e2eRposed` 全过。
   - 待补：SuperAppium、构造器 hook、invokeOriginalMethod。
 
+验证矩阵：API 37 模拟器全套 e2e 通过；API 33 模拟器全套 e2e 通过
+（e2e / e2eVenv / e2eHot / e2eCtl / e2eXposed / e2eRposed / e2eManager）。
+
 ## 1. 旧版被砍功能清单（含出处）
 
 | 功能 | 旧版实现（ratel-core） | ratel2 状态 |
