@@ -77,4 +77,33 @@ final class RuntimeConfig {
             return def;
         }
     }
+
+    /** 原始证书数量（originCerts）。 */
+    int certCount() {
+        try {
+            org.json.JSONArray a = json.optJSONArray("originCerts");
+            return a == null ? 0 : a.length();
+        } catch (Throwable t) {
+            return 0;
+        }
+    }
+
+    /** 首张原始证书 SHA-256（hex）；无证书返回 null。 */
+    String certSha256() {
+        try {
+            org.json.JSONArray a = json.optJSONArray("originCerts");
+            if (a == null || a.length() == 0) {
+                return null;
+            }
+            byte[] der = java.util.Base64.getDecoder().decode(a.optString(0, ""));
+            byte[] d = java.security.MessageDigest.getInstance("SHA-256").digest(der);
+            StringBuilder sb = new StringBuilder();
+            for (byte x : d) {
+                sb.append(String.format("%02x", x));
+            }
+            return sb.toString();
+        } catch (Throwable t) {
+            return null;
+        }
+    }
 }

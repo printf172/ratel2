@@ -91,7 +91,7 @@ public class MainActivity extends Activity {
                 .setItems(items, (d, which) -> {
                     switch (which) {
                         case 0:
-                            callAsync(ai, "getStatus", null);
+                            statusAsync(ai);
                             break;
                         case 1:
                             promptText(ai, "切换用户", "userId", "default_0", "switchEnv");
@@ -143,6 +143,19 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> Toast.makeText(this,
                     method + ": " + result, Toast.LENGTH_SHORT).show());
         }, "ratel-manager-call").start();
+    }
+
+    /** 查看状态（含环境模型/当前用户/证书指纹等，getStatus JSON）以对话框展示。 */
+    private void statusAsync(ApplicationInfo ai) {
+        new Thread(() -> {
+            String result = call(ai, "getStatus", null);
+            Log.i(TAG, "status " + ai.packageName + " -> " + result);
+            runOnUiThread(() -> new AlertDialog.Builder(this)
+                    .setTitle("状态 - " + ai.packageName)
+                    .setMessage(result)
+                    .setPositiveButton("关闭", null)
+                    .show());
+        }, "ratel-manager-status").start();
     }
 
     private String call(ApplicationInfo ai, String method, String arg) {

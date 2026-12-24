@@ -56,8 +56,25 @@ public class Main extends RatelModule {
                 Log.i(TAG, "venv-filetime=" + new java.io.File(
                         activity.getApplicationInfo().sourceDir).lastModified());
                 Log.i(TAG, "venv-src=" + activity.getApplicationInfo().sourceDir);
+                Log.i(TAG, "venv-bootid=" + readBootId());
             }
         });
+    }
+
+    /** 文件特征伪装（envmock LinuxFileFake）：/proc boot_id 被重定向到假文件。 */
+    private static String readBootId() {
+        try (java.io.FileInputStream in = new java.io.FileInputStream(
+                "/proc/sys/kernel/random/boot_id")) {
+            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[128];
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                bos.write(buf, 0, n);
+            }
+            return new String(bos.toByteArray(), "UTF-8").trim();
+        } catch (Throwable t) {
+            return "ERR:" + t;
+        }
     }
 
     /** 安装时间伪装（envmock）：PackageInfo.firstInstallTime。 */

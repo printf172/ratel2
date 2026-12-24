@@ -48,7 +48,12 @@ hiddenapibypass / 现有 native 文件重定向 / 模块加载）上重写这些
   - 第六切片：文件 mtime 伪装——native `ratel_set_fake_mtime` + stat/lstat/fstatat 命中
     apk路径 / lib 目录时返回加偏移的 mtime（对齐 1.x fakeLibDir/fakeSourceDir）；
     e2eVenv 断言 apk lastModified 已伪装 / 跨用户不同 / 同用户稳定。
-  - 待补：网络/文件特征等。
+  - 第七切片：网络/文件特征——隐藏 VPN 痕迹（`NetworkCapabilities.hasTransport(TRANSPORT_VPN)`
+    → false、`hasCapability(NET_CAPABILITY_NOT_VPN)` → true、`IConnectivityManager$Stub$Proxy.
+    getNetworkCapabilities` 后处理移除 VPN、`NetworkInterface.getAll` 过滤虚拟网卡）；
+    `LinuxFileFake` 子集（`/proc/sys/kernel/random/boot_id`、网卡 address、soc serial 重定向到
+    每用户假文件）。验收：e2eVenv boot_id 已伪装/跨用户不同/同用户稳定。
+  - 待补：SdcardFake、SizeFake 等。
 - [x] **P4 云端热发**：`project.yaml` `hotModule.url` → `ratel-config.json` hotModuleUrl；主进程
   异步拉取配置（沿用 1.x `{"status":0,"data":[{"fileHash","ossUrl","enable"}]}`），下载 +
   校验（含 xposed_init/native_init）落盘 `files/ratel/hot/modules/`，下次启动由 ModuleLoader
@@ -72,7 +77,9 @@ hiddenapibypass / 现有 native 文件重定向 / 模块加载）上重写这些
   - 无障碍服务：`examples/manager` 的 `RatelAccessibilityService`（全局动作/手势 + 连接日志，
     manifest 声明 BIND_ACCESSIBILITY_SERVICE + accessibility_service_config）；验收：`e2eManager`
     经 adb 启用无障碍后断言 "RatelAccessibility connected"。
-  - 待补：证书管理、守护。
+  - 证书信息只读展示：`getStatus` 增 `originCertCount` / `originCertSha256`（RuntimeConfig 解析
+    originCerts）；manager "查看状态" 用对话框展示 JSON；e2eCtl 断言证书数量与指纹。
+  - 待补：证书写入管理、守护。
 - [~] **P5 Rposed/Xposed 兼容层 + SuperAppium** — Xposed 兼容层第一切片完成：
   - `de.robv.android.xposed.*`（plugin-base 源码，模块工程随源码编译）：IXposedHookLoadPackage /
     XC_MethodHook（MethodHookParam/Unhook）/ XC_MethodReplacement / XposedBridge
@@ -217,19 +224,22 @@ hiddenapibypass / 现有 native 文件重定向 / 模块加载）上重写这些
 | 一机多号 | virtualEnvModel + libc 目录重定向 + MultiUser 隔离/切换/API | e2eVenv |
 | envmock | 指纹（IMEI/MEID/IMSI/ICCID/手机号/serial/android_id/MAC/SSID/BSSID）、
   TelephonyManager/Settings/Build/SystemProperties/WifiInfo/LocationManager/MediaDrm/binder 代理层、
-  native `__system_property_get`、时钟抖动、安装时间、apk/lib mtime | e2eVenv |
+  native `__system_property_get`、时钟抖动、安装时间、apk/lib mtime、
+  VPN 隐藏（NetworkCapabilities/IConnectivityManager/NetworkInterface.getAll）、
+  LinuxFileFake 子集（boot_id / 网卡地址 / soc serial 重定向） | e2eVenv |
 | 群控 | `<pkg>.ratel.control` provider（1.x AIDL 方法集）、manager app 扫描/操作、
-  TaskScheduler 定时任务、无障碍服务 | e2eCtl / e2eManager |
+  TaskScheduler 定时任务、无障碍服务、证书信息只读展示（getStatus 含 originCertCount/Sha256） | e2eCtl / e2eManager |
 | 云端热发 | hotModule.url → 拉取/下载/校验/落盘/下次启动加载 + 定时刷新 | e2eHot |
 | 兼容层 | `de.robv.android.xposed.*`、`com.virjar.ratel.api.rposed.*`、
   invokeOriginalMethod | e2eXposed / e2eRposed |
 
 ### 已知未恢复（设计决策 / 现实限制）
 
-- **P2 网络/文件特征**（VPN 隐藏、SdcardFake、LinuxFileFake 的 /proc 等）：依赖 1.x 的
-  VirtualApp 式全量钩子与旧 ROM 行为，收益低、易碎，未恢复。
-- **P3 manager 证书管理**：ratel2 的签名体系是构建期 toolchain 提取原始证书，没有 1.x 那种
-  设备端 fake signature 管理，未恢复。
+- **P2 网络/文件特征剩余**：SdcardFake（全量重定向 /sdcard 风险高，未做）、SizeFake（存储大小）
+  等；VPN 隐藏与 LinuxFileFake 子集已恢复。
+- **P3 manager 证书管理**：只读展示已恢复（getStatus 返回原始证书数量/SHA-256，manager
+  "查看状态" 对话框展示）；设备端 fake signature 写入/管理未恢复（ratel2 签名体系为
+  构建期 toolchain 提取原始证书）。
 - **P3 守护（AppWatchDogService/daemon）**：Android 10+ 无 root 无法可靠观察其他进程
   （`getRunningAppProcesses` 仅本进程、/proc 受 SELinux 限制），1.x 依赖的 AndroidProcesses
   在新系统已失效，未恢复。

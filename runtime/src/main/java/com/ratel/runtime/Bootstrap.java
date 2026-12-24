@@ -35,6 +35,9 @@ public final class Bootstrap {
 
     private static boolean installed = false;
 
+    /** 构建期配置（runtime 启动时读取；控制通道/证书信息等读取用）。 */
+    static RuntimeConfig runtimeConfig;
+
     public static void bootstrap() {
         if (installed) {
             return; // clinit 幂等
@@ -98,6 +101,7 @@ public final class Bootstrap {
         RuntimeConfig cfg = null;
         try {
             cfg = RuntimeConfig.read(apkPath);
+            runtimeConfig = cfg;
             VirtualEnvRuntime.init(pkg, cfg, processName());
         } catch (Throwable t) {
             log("virtualEnv init failed: " + t);

@@ -241,12 +241,26 @@ tasks.register("e2eVenv") {
                 ?: throw GradleException("[e2e-venv] 缺少 venv-filetime 日志")
             return m.groupValues[1].trim()
         }
+        fun bootOf(log: String): String {
+            val m = Regex("venv-bootid=([^\\r\\n]+)").find(log)
+                ?: throw GradleException("[e2e-venv] 缺少 venv-bootid 日志")
+            return m.groupValues[1].trim()
+        }
+        fun waitFor(needle: String, timeoutMs: Long = 30000): String {
+            val deadline = System.currentTimeMillis() + timeoutMs
+            var l = ""
+            while (System.currentTimeMillis() < deadline) {
+                l = logs()
+                if (l.contains(needle)) return l
+                Thread.sleep(500)
+            }
+            return l
+        }
 
         // step1: 默认用户首次启动
         clearLogs()
         launch()
-        Thread.sleep(6000)
-        var log = logs()
+        var log = waitFor("venv-bootid=")
         expect(log, "virtualEnv: model=MULTI user=default_0", "step1 运行时初始化 default_0")
         expect(log, "virtualEnv: redirect com.ratel.e2ehost", "step1 目录重定向已安装")
         expect(log, "venv-before=[]", "step1 default_0 首次启动数据为空")
@@ -278,20 +292,21 @@ tasks.register("e2eVenv") {
         val ft1 = ftOf(log)
         check(ft1.all { it.isDigit() } && ft1.toLong() > 0) { "step1 apk mtime 异常: $ft1" }
         println("[e2e-venv] PASS step1 apk mtime 已伪装: $ft1")
+        val b1 = bootOf(log)
+        check(b1.isNotEmpty() && !b1.contains("ERR:")) { "step1 boot_id 读取异常: $b1" }
+        println("[e2e-venv] PASS step1 boot_id 已伪装: $b1")
 
         // step2: 切到 user_1
         clearLogs()
         launch("--es", "ratelSwitchUser", "user_1")
-        Thread.sleep(5000)
-        log = logs()
+        log = waitFor("virtualEnv: switch -> user_1")
         expect(log, "venv-switch-target=user_1", "step2 收到切换指令")
         expect(log, "virtualEnv: switch -> user_1", "step2 切换到 user_1")
 
         // step3: user_1 启动（数据隔离）
         clearLogs()
         launch()
-        Thread.sleep(6000)
-        log = logs()
+        log = waitFor("venv-bootid=")
         expect(log, "virtualEnv: model=MULTI user=user_1", "step3 重启后用户为 user_1")
         expect(log, "venv-before=[]", "step3 user_1 看不到 default_0 数据")
         expect(log, "venv-after=[<user_1>]", "step3 user_1 数据写入")
@@ -308,19 +323,20 @@ tasks.register("e2eVenv") {
         val ft3 = ftOf(log)
         check(ft3 != ft1) { "step3 不同用户 apk mtime 应不同: $ft3" }
         println("[e2e-venv] PASS step3 user_1 apk mtime 与 default_0 不同")
+        val b3 = bootOf(log)
+        check(b3 != b1) { "step3 不同用户 boot_id 应不同: $b3" }
+        println("[e2e-venv] PASS step3 user_1 boot_id 与 default_0 不同")
 
         // step4: 切回 default_0
         clearLogs()
         launch("--es", "ratelSwitchUser", "default_0")
-        Thread.sleep(5000)
-        log = logs()
+        log = waitFor("virtualEnv: switch -> default_0")
         expect(log, "virtualEnv: switch -> default_0", "step4 切换回 default_0")
 
         // step5: default_0 数据保留
         clearLogs()
         launch()
-        Thread.sleep(6000)
-        log = logs()
+        log = waitFor("venv-bootid=")
         expect(log, "venv-user=default_0", "step5 重启后用户为 default_0")
         expect(log, "venv-before=[<default_0>]", "step5 default_0 数据保留")
         val fp5 = fpOf(log)
@@ -335,6 +351,9 @@ tasks.register("e2eVenv") {
         val ft5 = ftOf(log)
         check(ft5 == ft1) { "step5 同用户 apk mtime 应稳定: $ft1 vs $ft5" }
         println("[e2e-venv] PASS step5 default_0 apk mtime 稳定")
+        val b5 = bootOf(log)
+        check(b5 == b1) { "step5 同用户 boot_id 应稳定: $b1 vs $b5" }
+        println("[e2e-venv] PASS step5 default_0 boot_id 稳定")
         println("[e2e-venv] 全链通过 (device=$serial)")
     }
 }
@@ -530,6 +549,10 @@ tasks.register("e2eCtl") {
 
         val info = call("getClientInfo")
         expect(info, "\"packageName\":\"com.ratel.e2ehost\"", "getClientInfo.packageName")
+
+        val st = call("getStatus")
+        expect(st, "\"originCertCount\":1", "getStatus 原始证书数量")
+        expect(st, "\"originCertSha256\":\"", "getStatus 原始证书指纹")
 
         val cmdOut = call("executeCmd", "echo ratel-ctl-ok")
         expect(cmdOut, "ratel-ctl-ok", "executeCmd 执行")

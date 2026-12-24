@@ -112,6 +112,12 @@ public final class RatelControlProvider extends ContentProvider {
         o.put("virtualEnvModel", VirtualEnvRuntime.model());
         o.put("nowUser", VirtualEnvRuntime.currentUser() == null ? "" : VirtualEnvRuntime.currentUser());
         o.put("hotModuleEnabled", HotModuleManager.isEnabled());
+        RuntimeConfig rc = Bootstrap.runtimeConfig;
+        o.put("originCertCount", rc == null ? 0 : rc.certCount());
+        String sha = rc == null ? null : rc.certSha256();
+        if (sha != null) {
+            o.put("originCertSha256", sha);
+        }
         return o;
     }
 

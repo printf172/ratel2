@@ -71,6 +71,8 @@ final class EnvMock {
                 Bootstrap.log("envMock native property failed: " + t);
             }
             installFileTime(apkPath, fp);
+            installNetwork(fp);
+            installLinuxFiles(pkg, dir, fp);
             Bootstrap.log("envMock: installed (persist=" + multi + ") serial=" + fp.serial);
         } catch (Throwable t) {
             Bootstrap.log("envMock init failed: " + t);
@@ -420,6 +422,150 @@ final class EnvMock {
             }
         } catch (Throwable t) {
             Bootstrap.log("envMock filetime failed: " + t);
+        }
+    }
+
+    // ---- 网络特征伪装（1.x NetworkMockController）：隐藏 VPN 痕迹、过滤虚拟网卡 ----
+
+    private static void installNetwork(final DeviceFingerprint fp) {
+        final int TRANSPORT_VPN = 4;
+        final int NET_CAPABILITY_NOT_VPN = 15;
+        try {
+            Class<?> nc = Class.forName("android.net.NetworkCapabilities");
+            for (final Method m : nc.getDeclaredMethods()) {
+                if (m.getParameterCount() != 1 || m.getParameterTypes()[0] != int.class) {
+                    continue;
+                }
+                if ("hasTransport".equals(m.getName())) {
+                    RuntimeHook.hook(m, new Before() {
+                        @Override
+                        void before(c.d param) {
+                            if (param.c != null && param.c.length == 1
+                                    && Integer.valueOf(TRANSPORT_VPN).equals(param.c[0])) {
+                                param.a(Boolean.FALSE);
+                            }
+                        }
+                    });
+                } else if ("hasCapability".equals(m.getName())) {
+                    RuntimeHook.hook(m, new Before() {
+                        @Override
+                        void before(c.d param) {
+                            if (param.c != null && param.c.length == 1
+                                    && Integer.valueOf(NET_CAPABILITY_NOT_VPN).equals(param.c[0])) {
+                                param.a(Boolean.TRUE);
+                            }
+                        }
+                    });
+                }
+            }
+        } catch (Throwable t) {
+            Bootstrap.log("envMock network caps failed: " + t);
+        }
+        try {
+            Class<?> proxy = Class.forName("android.net.IConnectivityManager$Stub$Proxy");
+            for (final Method m : proxy.getDeclaredMethods()) {
+                if (!"getNetworkCapabilities".equals(m.getName())) {
+                    continue;
+                }
+                RuntimeHook.hook(m, new After() {
+                    @Override
+                    void after(c.d param) {
+                        Object caps = param.d;
+                        if (caps == null) {
+                            return;
+                        }
+                        try {
+                            Method has = caps.getClass().getMethod("hasTransport", int.class);
+                            if (Boolean.TRUE.equals(has.invoke(caps, TRANSPORT_VPN))) {
+                                Method remove = caps.getClass().getMethod("removeTransportType", int.class);
+                                remove.invoke(caps, TRANSPORT_VPN);
+                            }
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                });
+            }
+        } catch (Throwable t) {
+            Bootstrap.log("envMock connectivity proxy failed: " + t);
+        }
+        try {
+            Class<?> ni = Class.forName("java.net.NetworkInterface");
+            for (final Method m : ni.getDeclaredMethods()) {
+                if (!"getAll".equals(m.getName())) {
+                    continue;
+                }
+                RuntimeHook.hook(m, new After() {
+                    @Override
+                    void after(c.d param) {
+                        if (!(param.d instanceof Object[])) {
+                            return;
+                        }
+                        Object[] arr = (Object[]) param.d;
+                        java.util.List<Object> out = new java.util.ArrayList<>();
+                        for (Object o : arr) {
+                            if (o == null) {
+                                continue;
+                            }
+                            String name = "";
+                            try {
+                                name = (String) o.getClass().getMethod("getName").invoke(o);
+                            } catch (Throwable ignored) {
+                            }
+                            if (name != null && (name.contains("tun0")
+                                    || name.contains("pptp0") || name.contains("other0"))) {
+                                continue;
+                            }
+                            out.add(o);
+                        }
+                        if (out.size() != arr.length) {
+                            param.a(out.toArray());
+                        }
+                    }
+                });
+            }
+        } catch (Throwable t) {
+            Bootstrap.log("envMock network interfaces failed: " + t);
+        }
+    }
+
+    // ---- 文件特征伪装（1.x LinuxFileFake 子集）：boot_id / 网卡地址 / soc 序列号 ----
+
+    private static void installLinuxFiles(String pkg, File fakeDir, DeviceFingerprint fp) {
+        try {
+            File linuxDir = new File(fakeDir, "linux");
+            linuxDir.mkdirs();
+            redirectContent(new File(linuxDir, "boot_id"),
+                    "/proc/sys/kernel/random/boot_id", fp.bootId);
+            String[] netPaths = {
+                    "/sys/class/net/eth0/address", "/sys/class/net/eth1/address",
+                    "/sys/class/net/eth2/address", "/sys/class/net/wlan0/address",
+                    "/sys/class/net/wifi/address"
+            };
+            for (String path : netPaths) {
+                String name = path.substring(path.indexOf("/net/") + 5).replace('/', '_');
+                redirectContent(new File(linuxDir, name), path, fp.bssid + "\n");
+            }
+            redirectContent(new File(linuxDir, "soc0_serial_number"),
+                    "/sys/devices/soc0/serial_number", fp.serial);
+            Bootstrap.log("envMock: linux files redirected (" + linuxDir + ")");
+        } catch (Throwable t) {
+            Bootstrap.log("envMock linux files failed: " + t);
+        }
+    }
+
+    private static void redirectContent(File fake, String originalPath, String content) {
+        try {
+            if (!fake.isFile() || fake.length() == 0) {
+                java.io.FileOutputStream fo = new java.io.FileOutputStream(fake);
+                try {
+                    fo.write(content.getBytes("UTF-8"));
+                } finally {
+                    fo.close();
+                }
+            }
+            Natives.nativeRedirectFile(originalPath, fake.getAbsolutePath());
+        } catch (Throwable t) {
+            Bootstrap.log("envMock redirect " + originalPath + " failed: " + t);
         }
     }
 

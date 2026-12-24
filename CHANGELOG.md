@@ -19,6 +19,8 @@
   - `SystemClock.elapsedRealtime/elapsedRealtimeNanos` 每用户抖动（TimeFake 核心）
   - `PackageInfo.firstInstallTime/lastUpdateTime` 每用户偏移（install-time 伪装）
   - apk/lib 文件 mtime 伪装（native stat hook，每用户偏移）
+  - VPN 隐藏（NetworkCapabilities / IConnectivityManager / NetworkInterface.getAll）+
+    LinuxFileFake 子集（boot_id / 网卡地址 / soc serial 重定向）
   - 验证：`e2eVenv`（指纹已伪装/跨用户不同/同用户稳定/定位/native 属性）
 - **群控控制通道 + manager app**（P3）
   - 受管 app 注入 `content://<pkg>.ratel.control` provider（1.x AIDL 方法集）+ `com.ratel.managed` meta-data
@@ -26,6 +28,7 @@
   - 定时任务：runtime `TaskScheduler` + provider `scheduleTask`（switchEnv/addUser/removeUser/
     switchEnvModel/killMe/executeCmd）
   - 无障碍服务：`RatelAccessibilityService`（手势/全局动作，群控自动化入口）
+  - 证书信息只读展示：`getStatus` 增 originCertCount / originCertSha256，manager 对话框展示
   - 验证：`e2eCtl`、`e2eManager`
 - **云端热发**（P4）
   - `project.yaml` `hotModule.url` → 主进程异步拉取配置、下载校验落盘、下次启动加载
