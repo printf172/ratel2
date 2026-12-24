@@ -48,8 +48,34 @@ public class Main extends RatelModule {
                 Log.i(TAG, "venv-before=[" + before + "]");
                 write(marker, before + "<" + user + ">");
                 Log.i(TAG, "venv-after=[" + before + "<" + user + ">]");
+                Log.i(TAG, "venv-fp=" + fingerprint(activity));
             }
         });
+    }
+
+    /** 设备指纹（envmock 生效时）：IMEI / android_id / serial / MAC。 */
+    private static String fingerprint(Activity activity) {
+        try {
+            android.telephony.TelephonyManager tm = (android.telephony.TelephonyManager)
+                    activity.getSystemService(android.content.Context.TELEPHONY_SERVICE);
+            String imei = tm == null ? "null" : tm.getImei();
+            String aid = android.provider.Settings.Secure.getString(
+                    activity.getContentResolver(), android.provider.Settings.Secure.ANDROID_ID);
+            String serial = android.os.Build.getSerial();
+            String mac = "";
+            try {
+                android.net.wifi.WifiManager wm = (android.net.wifi.WifiManager)
+                        activity.getApplicationContext()
+                                .getSystemService(android.content.Context.WIFI_SERVICE);
+                if (wm != null && wm.getConnectionInfo() != null) {
+                    mac = wm.getConnectionInfo().getMacAddress();
+                }
+            } catch (Throwable ignored) {
+            }
+            return "imei=" + imei + ";aid=" + aid + ";serial=" + serial + ";mac=" + mac;
+        } catch (Throwable t) {
+            return "ERR:" + t;
+        }
     }
 
     private static String read(File f) {

@@ -213,6 +213,11 @@ tasks.register("e2eVenv") {
             println("[e2e-venv] ${if (hit) "PASS" else "FAIL"} $what")
             if (!hit) throw GradleException("[e2e-venv] 断言失败: $what（期望包含 $needle）")
         }
+        fun fpOf(log: String): String {
+            val m = Regex("venv-fp=([^\\r\\n]+)").find(log)
+                ?: throw GradleException("[e2e-venv] 缺少 venv-fp 日志")
+            return m.groupValues[1].trim()
+        }
 
         // step1: 默认用户首次启动
         clearLogs()
@@ -223,6 +228,13 @@ tasks.register("e2eVenv") {
         expect(log, "virtualEnv: redirect com.ratel.e2ehost", "step1 目录重定向已安装")
         expect(log, "venv-before=[]", "step1 default_0 首次启动数据为空")
         expect(log, "venv-after=[<default_0>]", "step1 default_0 数据写入")
+        val fp1 = fpOf(log)
+        val imei1 = Regex("imei=([^;]+)").find(fp1)?.groupValues?.get(1)
+        check(!fp1.contains("ERR:")) { "step1 指纹读取异常: $fp1" }
+        check(imei1 != null && imei1.length == 15 && imei1.all { it.isDigit() }) {
+            "step1 IMEI 未伪装: $fp1"
+        }
+        println("[e2e-venv] PASS step1 指纹已伪装: $fp1")
 
         // step2: 切到 user_1
         clearLogs()
@@ -240,6 +252,10 @@ tasks.register("e2eVenv") {
         expect(log, "virtualEnv: model=MULTI user=user_1", "step3 重启后用户为 user_1")
         expect(log, "venv-before=[]", "step3 user_1 看不到 default_0 数据")
         expect(log, "venv-after=[<user_1>]", "step3 user_1 数据写入")
+        val fp3 = fpOf(log)
+        check(!fp3.contains("ERR:")) { "step3 指纹读取异常: $fp3" }
+        check(fp3 != fp1) { "step3 不同用户指纹应不同: $fp3" }
+        println("[e2e-venv] PASS step3 user_1 指纹与 default_0 不同")
 
         // step4: 切回 default_0
         clearLogs()
@@ -255,6 +271,9 @@ tasks.register("e2eVenv") {
         log = logs()
         expect(log, "venv-user=default_0", "step5 重启后用户为 default_0")
         expect(log, "venv-before=[<default_0>]", "step5 default_0 数据保留")
+        val fp5 = fpOf(log)
+        check(fp5 == fp1) { "step5 同用户指纹应稳定: $fp1 vs $fp5" }
+        println("[e2e-venv] PASS step5 default_0 指纹稳定")
         println("[e2e-venv] 全链通过 (device=$serial)")
     }
 }

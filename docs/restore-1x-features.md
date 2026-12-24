@@ -22,7 +22,17 @@ hiddenapibypass / 现有 native 文件重定向 / 模块加载）上重写这些
   → `files/ratel/users/<uid>/{data,de}/`，`files/ratel/` 与 `lib/` 白名单）、用户切换（写状态 +
   杀进程）、add/remove user、START_UP 清数据；状态文件 `files/ratel/state.properties`。
   验收：`./gradlew :examples:e2e-host:e2eVenv` 全过（API 37 模拟器）。
-- [ ] **P2 envmock**（设备指纹伪装）— 进行中
+- [~] **P2 envmock**（设备指纹伪装）— 第一切片完成：
+  - `DeviceFingerprint`：每用户一套稳定指纹（IMEI 通过 Luhn / MEID / IMSI / ICCID / 手机号 /
+    serial / android_id / MAC），MULTI 持久化到 `<userDir>/fake/fingerprint.properties`，
+    START_UP 每次启动重新生成；
+  - `EnvMock`（LSPlant before-hook）：`TelephonyManager` 的 getImei/getDeviceId/getMeid/
+    getSubscriberId/getSimSerialNumber/getLine1Number、`Settings.NameValueTable.getString`
+    （android_id / bluetooth_address）、`Build.getSerial`、`SystemProperties.get`（serial 相关）、
+    `WifiInfo.getMacAddress`；
+  - e2eVenv 断言：指纹已伪装、不同用户不同、同用户重启稳定。
+  - 待补：native 属性 hook、binder 层（IPhoneSubInfo/ITelephony 代理）、LocationFake/TimeFake、
+    SSID/BSSID、MediaDrm/网络/文件特征等。
 - [ ] **P3 manager app + 群控**
 - [ ] **P4 云端热发**
 - [ ] **P5 Rposed/Xposed 兼容层 + SuperAppium**

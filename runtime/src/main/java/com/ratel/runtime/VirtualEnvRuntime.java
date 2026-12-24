@@ -253,6 +253,10 @@ final class VirtualEnvRuntime implements j {
 
     // ---- 用户操作 ----
 
+    static String model() {
+        return model;
+    }
+
     static String currentUser() {
         return MODEL_MULTI.equals(model) ? currentUser : null;
     }

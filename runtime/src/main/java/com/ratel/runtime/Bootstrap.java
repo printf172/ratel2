@@ -102,6 +102,13 @@ public final class Bootstrap {
             log("virtualEnv init failed: " + t);
         }
         com.ratel.api.h.b = new VirtualEnvRuntime();
+        if (ok) {
+            try {
+                EnvMock.init(pkg);
+            } catch (Throwable t) {
+                log("envMock init failed: " + t);
+            }
+        }
 
         // crcBypass：app 自校验读 base.apk → fd 重定向到原始字节。
         // 必须在桥注入/模块加载前完成（模块/宿主代码随时可能读 apk 校验），

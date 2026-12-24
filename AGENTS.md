@@ -152,6 +152,11 @@ patched dex 不受重定向影响。**runtime 自身读 patched apk 必须豁免
 （`ratel_native.cpp` 的 libc 层）；Android 10+ 不再依赖 1.x 那套 VirtualApp 式
 `IORelocator` 全量钩子。
 
+envmock（模型非 DISABLE 时）：Bootstrap 在模块加载前经 LSPlant before-hook 伪装
+TelephonyManager 设备号、android_id、Build.getSerial、SystemProperties serial 相关、
+WifiInfo MAC。每用户指纹存 `<userDir>/fake/fingerprint.properties`（MULTI 持久化，
+START_UP 每次启动重新生成）。
+
 ### Split APK（集合保持，禁合并）
 
 不做 arsc/dex/manifest 合并（bug 海）。只手术 base，其余 split 原样重签

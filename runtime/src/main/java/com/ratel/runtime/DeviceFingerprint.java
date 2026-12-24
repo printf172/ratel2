@@ -1,0 +1,168 @@
+package com.ratel.runtime;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.util.Properties;
+import java.util.Random;
+
+/**
+ * 设备指纹（1.x FingerPrintModel 的精简实现）：每用户一套稳定的假设备号。
+ *
+ * <p>生成规则：随机生成符合格式的值（IMEI 通过 Luhn 校验、android_id 16 位 hex、
+ * MAC 02:xx:xx:xx:xx:xx、IMSI/ICCID/手机号按常见格式）。MULTI 模式按用户持久化到
+ * {@code <userDir>/fake/fingerprint.properties}；START_UP 每次启动重新生成（不持久化）。</p>
+ */
+final class DeviceFingerprint {
+
+    String imei;
+    String imei2;
+    String meid;
+    String meid2;
+    String serial;
+    String androidId;
+    String mac;
+    String subscriberId;
+    String iccid;
+    String line1Number;
+
+    private DeviceFingerprint() {
+    }
+
+    /** 读取已持久化的指纹；不存在则生成（persist=true 时写盘）。 */
+    static DeviceFingerprint loadOrCreate(File file, boolean persist) {
+        if (persist && file != null && file.isFile()) {
+            DeviceFingerprint fp = load(file);
+            if (fp != null) {
+                return fp;
+            }
+        }
+        DeviceFingerprint fp = generate();
+        if (persist && file != null) {
+            save(file, fp);
+        }
+        return fp;
+    }
+
+    private static DeviceFingerprint load(File file) {
+        Properties p = new Properties();
+        try (FileInputStream in = new FileInputStream(file)) {
+            p.load(in);
+        } catch (Throwable t) {
+            return null;
+        }
+        DeviceFingerprint fp = new DeviceFingerprint();
+        fp.imei = p.getProperty("imei");
+        fp.imei2 = p.getProperty("imei2");
+        fp.meid = p.getProperty("meid");
+        fp.meid2 = p.getProperty("meid2");
+        fp.serial = p.getProperty("serial");
+        fp.androidId = p.getProperty("androidId");
+        fp.mac = p.getProperty("mac");
+        fp.subscriberId = p.getProperty("subscriberId");
+        fp.iccid = p.getProperty("iccid");
+        fp.line1Number = p.getProperty("line1Number");
+        if (fp.imei == null || fp.serial == null || fp.androidId == null) {
+            return null;
+        }
+        return fp;
+    }
+
+    private static void save(File file, DeviceFingerprint fp) {
+        try {
+            File dir = file.getParentFile();
+            if (dir != null && !dir.isDirectory()) {
+                dir.mkdirs();
+            }
+            Properties p = new Properties();
+            p.setProperty("imei", fp.imei);
+            p.setProperty("imei2", fp.imei2);
+            p.setProperty("meid", fp.meid);
+            p.setProperty("meid2", fp.meid2);
+            p.setProperty("serial", fp.serial);
+            p.setProperty("androidId", fp.androidId);
+            p.setProperty("mac", fp.mac);
+            p.setProperty("subscriberId", fp.subscriberId);
+            p.setProperty("iccid", fp.iccid);
+            p.setProperty("line1Number", fp.line1Number);
+            try (FileOutputStream out = new FileOutputStream(file)) {
+                p.store(out, "ratel device fingerprint");
+            }
+        } catch (Throwable t) {
+            Bootstrap.log("fingerprint save failed: " + t);
+        }
+    }
+
+    private static DeviceFingerprint generate() {
+        Random r = new Random();
+        DeviceFingerprint fp = new DeviceFingerprint();
+        fp.imei = imei(r);
+        fp.imei2 = imei(r);
+        fp.meid = hex(r, 14);
+        fp.meid2 = hex(r, 14);
+        fp.serial = alnum(r, 12);
+        fp.androidId = hex(r, 16).toLowerCase();
+        fp.mac = mac(r);
+        fp.subscriberId = "460" + digits(r, 12);
+        fp.iccid = "8986" + digits(r, 16);
+        fp.line1Number = "1" + digits(r, 10);
+        return fp;
+    }
+
+    // ---- 生成器 ----
+
+    private static String imei(Random r) {
+        // TAC(8) + serial(6) + Luhn 校验位(1) = 15 位
+        String prefix = "35" + digits(r, 6) + digits(r, 6);
+        return prefix + luhn(prefix);
+    }
+
+    private static char luhn(String digits) {
+        int sum = 0;
+        for (int i = 0; i < digits.length(); i++) {
+            int d = digits.charAt(i) - '0';
+            if (i % 2 == 1) {
+                d *= 2;
+                if (d > 9) {
+                    d -= 9;
+                }
+            }
+            sum += d;
+        }
+        return (char) ('0' + ((10 - (sum % 10)) % 10));
+    }
+
+    private static String digits(Random r, int n) {
+        StringBuilder sb = new StringBuilder(n);
+        for (int i = 0; i < n; i++) {
+            sb.append((char) ('0' + r.nextInt(10)));
+        }
+        return sb.toString();
+    }
+
+    private static String hex(Random r, int n) {
+        String hexChars = "0123456789ABCDEF";
+        StringBuilder sb = new StringBuilder(n);
+        for (int i = 0; i < n; i++) {
+            sb.append(hexChars.charAt(r.nextInt(16)));
+        }
+        return sb.toString();
+    }
+
+    private static String alnum(Random r, int n) {
+        String chars = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+        StringBuilder sb = new StringBuilder(n);
+        for (int i = 0; i < n; i++) {
+            sb.append(chars.charAt(r.nextInt(chars.length())));
+        }
+        return sb.toString();
+    }
+
+    private static String mac(Random r) {
+        StringBuilder sb = new StringBuilder("02");
+        for (int i = 1; i < 6; i++) {
+            sb.append(':').append(hex(r, 2).toLowerCase());
+        }
+        return sb.toString();
+    }
+}
