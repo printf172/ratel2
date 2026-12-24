@@ -429,6 +429,45 @@ final class VirtualEnvRuntime implements j {
     }
 
     private static void killSelf() {
+        // 旧版 ProcessUtil.doKill：先杀本应用（同 uid）的其它进程，再杀自己。
+        // 多进程 app（:remote / :push 等）不一起退出的话，内存里还是旧指纹，还可能回写数据。
+        try {
+            Class<?> at = Class.forName("android.app.ActivityThread");
+            Object thread = at.getMethod("currentActivityThread").invoke(null);
+            Object ctx = null;
+            try {
+                java.lang.reflect.Method m = at.getDeclaredMethod("getSystemContext");
+                m.setAccessible(true);
+                ctx = m.invoke(thread);
+            } catch (Throwable ignored) {
+            }
+            if (ctx == null) {
+                ctx = at.getMethod("getApplication").invoke(thread);
+            }
+            if (ctx instanceof android.content.Context) {
+                android.app.ActivityManager am = (android.app.ActivityManager)
+                        ((android.content.Context) ctx).getSystemService(
+                                android.content.Context.ACTIVITY_SERVICE);
+                if (am != null) {
+                    java.util.List<android.app.ActivityManager.RunningAppProcessInfo> procs =
+                            am.getRunningAppProcesses();
+                    if (procs != null) {
+                        int myUid = android.os.Process.myUid();
+                        int myPid = android.os.Process.myPid();
+                        for (android.app.ActivityManager.RunningAppProcessInfo p : procs) {
+                            if (p.pid != myPid && p.uid == myUid) {
+                                try {
+                                    android.os.Process.killProcess(p.pid);
+                                } catch (Throwable ignored) {
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            Bootstrap.log("kill siblings failed: " + t);
+        }
         try {
             android.os.Process.killProcess(android.os.Process.myPid());
         } catch (Throwable ignored) {

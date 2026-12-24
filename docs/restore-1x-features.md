@@ -23,7 +23,8 @@ hiddenapibypass / 现有 native 文件重定向 / 模块加载）上重写这些
   杀进程）、add/remove user、START_UP 清数据；状态文件 `files/ratel/state.properties`。
   **一键新机**：`resetEnv`（清空当前用户数据 + 重置设备环境：删除 fake 指纹目录，下次启动
   重新生成全部指纹，杀进程重启；MULTI 保留用户身份，非 MULTI 清数据 + 删 fake）；模块 API
-  `VirtualEnv.resetEnv()`；manager 详情页「NEW DEVICE（一键新机）」按钮。
+  `VirtualEnv.resetEnv()`；manager 详情页「NEW DEVICE（一键新机）」按钮。切换用户/一键新机杀进程
+  对齐旧版 `ProcessUtil.doKill`：先杀同 uid 其它进程再杀自己（多进程 app 整包一起退出）。
   验收：`./gradlew :examples:e2e-host:e2eVenv` 全过（e2eVenv step6：数据清空 + 指纹重置 +
   用户不变；API 33/37 模拟器 + 真机 API 31）。
 - [x] **P2 envmock**（设备指纹伪装）：

@@ -24,7 +24,8 @@
 - **一键新机**：`resetEnv`（控制通道 + 模块 API `VirtualEnv.resetEnv()`）——清空当前用户数据
   + 重置设备指纹（删除 fake 目录，下次启动重新生成全部指纹），杀进程重启；MULTI 保留用户
   身份；manager 详情页「NEW DEVICE（一键新机）」按钮；e2eVenv step6 验证（用户不变、
-  数据清空、指纹重置）
+  数据清空、指纹重置）；切用户/一键新机杀进程对齐 1.x `ProcessUtil.doKill`（先杀同 uid 其它
+  进程再杀自己，多进程 app 整包退出）
 - **envmock 风控加强**（对齐并超过 1.x envmock）：
   - 整机画像一致：`Build.*` 机型字段 + `ro.product.*`/`ro.build.*` 系统属性 + native 属性 +
     `/system/build.prop` 文件三处同步（8 套机型画像，每用户随机）
