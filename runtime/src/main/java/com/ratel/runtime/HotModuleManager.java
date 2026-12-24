@@ -40,11 +40,21 @@ final class HotModuleManager {
         if (sUrl == null || sUrl.trim().isEmpty()) {
             return;
         }
+        if (!Boolean.parseBoolean(VirtualEnvRuntime.getState("hotModuleEnabled", "true"))) {
+            Bootstrap.log("hotModule: disabled by state");
+            return;
+        }
         Bootstrap.log("hotModule: url=" + sUrl);
         boolean mainProcess = processName == null || processName.equals(pkg);
         if (mainProcess) {
             startRefresh();
         }
+    }
+
+    /** 热发是否启用（配置了 url 且未被开关关闭）。 */
+    static boolean isEnabled() {
+        return sUrl != null && !sUrl.trim().isEmpty()
+                && Boolean.parseBoolean(VirtualEnvRuntime.getState("hotModuleEnabled", "true"));
     }
 
     /** 本机已落盘的热发模块（供 ModuleLoader 加载，按文件名排序）。 */

@@ -388,3 +388,96 @@ tasks.register("e2eHot") {
         }
     }
 }
+
+/**
+ * 群控控制通道 e2e：manifest 注入的 <pkg>.ratel.control provider
+ * （content call 驱动：status / getClientInfo / executeCmd / switchEnv → 重启后生效）。
+ */
+tasks.register("e2eCtl") {
+    group = "ratel"
+    dependsOn(":toolchain:installDist", "assembleRelease")
+    outputs.upToDateWhen { false }
+
+    doLast {
+        var serial: String? = System.getenv("ANDROID_SERIAL")?.takeIf { it.isNotBlank() }
+        if (serial == null) {
+            serial = runCmd(adbPath, "devices", capture = true).lines()
+                .filter { it.endsWith("\tdevice") }
+                .firstOrNull()?.substringBefore("\t")
+        }
+        if (serial == null) {
+            println("[e2e-ctl] 无已连接设备，跳过")
+            return@doLast
+        }
+        println("[e2e-ctl] 目标设备: $serial")
+
+        val ratelBin = File(rootProject.projectDir, "toolchain/build/install/ratel/bin/ratel").absolutePath
+        val origin = File(project.buildDir, "outputs/apk/release/e2e-host-release.apk")
+        val ws = File(project.buildDir, "e2e-ctl-ws")
+        ws.deleteRecursively()
+        runCmd(ratelBin, "init", origin.absolutePath, "-o", ws.absolutePath)
+        val yaml = File(ws, "project.yaml")
+        yaml.writeText(yaml.readText().replace("virtualEnvModel: DISABLE", "virtualEnvModel: MULTI"))
+
+        runCmd("./gradlew", "ratelBuild", "-q", dir = ws)
+        val outApk = File(ws, "out").listFiles { f: File -> f.name.endsWith("-ratel.apk") }!!.first()
+        try {
+            runCmd(adbPath, "-s", serial, "uninstall", "com.ratel.e2ehost", capture = true)
+        } catch (e: Exception) {
+            println("[e2e-ctl] uninstall 跳过")
+        }
+        runCmd(adbPath, "-s", serial, "install", outApk.absolutePath)
+
+        val uri = "content://com.ratel.e2ehost.ratel.control"
+        fun logs(): String = runCmd(adbPath, "-s", serial, "logcat", "-d", capture = true)
+        fun clearLogs() {
+            runCmd(adbPath, "-s", serial, "logcat", "-c", capture = true)
+        }
+        fun launch() {
+            runCmd(adbPath, "-s", serial, "shell", "am", "force-stop", "com.ratel.e2ehost", capture = true)
+            runCmd(adbPath, "-s", serial, "shell", "am", "start", "-n",
+                "com.ratel.e2ehost/.MainActivity", capture = true)
+        }
+        fun call(method: String, arg: String = ""): String {
+            val cmd = mutableListOf(adbPath, "-s", serial, "shell", "content", "call",
+                "--uri", uri, "--method", method)
+            if (arg.isNotEmpty()) {
+                cmd.addAll(listOf("--arg", arg))
+            }
+            return runCmd(*cmd.toTypedArray(), capture = true)
+        }
+        fun expect(text: String, needle: String, what: String) {
+            val hit = text.contains(needle)
+            println("[e2e-ctl] ${if (hit) "PASS" else "FAIL"} $what")
+            if (!hit) throw GradleException("[e2e-ctl] 断言失败: $what（期望包含 $needle）\n$text")
+        }
+
+        clearLogs()
+        launch()
+        Thread.sleep(6000)
+
+        val status = call("multiUserStatus")
+        expect(status, "\"nowUser\":\"default_0\"", "multiUserStatus.nowUser")
+        expect(status, "\"isMultiVirtualEnv\":true", "multiUserStatus.isMultiVirtualEnv")
+
+        val info = call("getClientInfo")
+        expect(info, "\"packageName\":\"com.ratel.e2ehost\"", "getClientInfo.packageName")
+
+        val cmdOut = call("executeCmd", "echo ratel-ctl-ok")
+        expect(cmdOut, "ratel-ctl-ok", "executeCmd 执行")
+
+        // 切用户（会杀进程，content call 可能报错——状态已落盘），重启后验证
+        try {
+            call("switchEnv", "user_1")
+        } catch (e: Exception) {
+            println("[e2e-ctl] switchEnv content call 结束（进程被杀）：${e.message?.lineSequence()?.first()}")
+        }
+        Thread.sleep(2000)
+        clearLogs()
+        launch()
+        Thread.sleep(6000)
+        val log = logs()
+        expect(log, "virtualEnv: model=MULTI user=user_1", "switchEnv 重启后生效")
+        println("[e2e-ctl] 全链通过 (device=$serial)")
+    }
+}

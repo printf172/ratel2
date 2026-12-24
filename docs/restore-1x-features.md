@@ -38,7 +38,14 @@ hiddenapibypass / 现有 native 文件重定向 / 模块加载）上重写这些
   校验（含 xposed_init/native_init）落盘 `files/ratel/hot/modules/`，下次启动由 ModuleLoader
   加载全部热发模块（与 embed/dev 并存）。验收：`e2eHot`（宿主内 HTTP 服务 + 模拟器 10.0.2.2）
   全过。热发配置服务端需自建（旧 ratel.virjar.com 端点不在本仓库范围）。
-- [ ] **P3 manager app + 群控**
+- [~] **P3 manager app + 群控** — 控制通道已实现：
+  - 目标 app 注入 `content://<pkg>.ratel.control` 的 ContentProvider（exported，manifest 由
+    toolchain `InjectControlProvider` 注入；runtime `RatelControlProvider`）；
+  - 方法覆盖 1.x AIDL：getClientInfo / getStatus / multiUserStatus / switchEnv / addUser /
+    removeUser / updateMultiEnvAPISwitchStatus / switchEnvModel / getHotmoduleStatus /
+    updateHotmoduleStatus / killMe / executeCmd / updateHookStatus；
+  - 验收：`e2eCtl`（adb `content call` 驱动：状态、executeCmd、switchEnv 重启后生效）全过。
+  - 待补：manager app（UI/应用列表/证书管理）、定时任务、无障碍服务、守护。
 - [ ] **P5 Rposed/Xposed 兼容层 + SuperAppium**
 
 ## 1. 旧版被砍功能清单（含出处）

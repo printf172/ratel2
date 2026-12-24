@@ -20,6 +20,9 @@
 # RatelAppComponentFactory 是 ACF 入口（manifest 硬编码类名）
 -keep class com.ratel.runtime.RatelAppComponentFactory { *; }
 
+# RatelControlProvider 是群控/一机多号控制通道（manifest 注入硬编码类名）
+-keep class com.ratel.runtime.RatelControlProvider { *; }
+
 # hiddenapibypass：反射操作 hidden API，保留全部
 -keep class org.lsposed.hiddenapibypass.** { *; }
 

@@ -48,6 +48,8 @@ final class VirtualEnvRuntime implements j {
     private static String currentUser;
     private static final Set<String> users = new LinkedHashSet<>();
     private static File stateFile;
+    /** 完整状态（含 manager/控制通道写入的扩展键，如 hotModuleEnabled）。 */
+    private static Properties sState = new Properties();
     private static boolean modelExplicit = false;
     private static boolean disableApiSwitch = false;
     private static boolean started = false;
@@ -67,6 +69,7 @@ final class VirtualEnvRuntime implements j {
         stateFile = new File(ratelDir, "state.properties");
 
         Properties state = loadState();
+        sState = state;
         String stateModel = state.getProperty(KEY_MODEL);
         modelExplicit = stateModel != null && !stateModel.trim().isEmpty();
         model = normalizeModel(modelExplicit ? stateModel : cfg.getString(KEY_MODEL, MODEL_DISABLE));
@@ -140,12 +143,16 @@ final class VirtualEnvRuntime implements j {
         if (stateFile == null) {
             return;
         }
-        Properties p = new Properties();
+        Properties p = sState;
         if (modelExplicit) {
             p.setProperty(KEY_MODEL, model);
+        } else {
+            p.remove(KEY_MODEL);
         }
         if (currentUser != null) {
             p.setProperty(KEY_CURRENT, currentUser);
+        } else {
+            p.remove(KEY_CURRENT);
         }
         p.setProperty(KEY_USERS, join(users));
         p.setProperty(KEY_DISABLE_API_SWITCH, String.valueOf(disableApiSwitch));
@@ -154,6 +161,52 @@ final class VirtualEnvRuntime implements j {
         } catch (Throwable t) {
             Bootstrap.log("state save failed: " + t);
         }
+    }
+
+    // ---- 扩展状态（manager / 控制通道使用） ----
+
+    static String getState(String key, String def) {
+        String v = sState.getProperty(key);
+        return v == null ? def : v;
+    }
+
+    static void setState(String key, String value) {
+        if (value == null) {
+            sState.remove(key);
+        } else {
+            sState.setProperty(key, value);
+        }
+        saveState();
+    }
+
+    static boolean isDisableApiSwitch() {
+        return disableApiSwitch;
+    }
+
+    static void setDisableApiSwitch(boolean disable) {
+        disableApiSwitch = disable;
+        saveState();
+    }
+
+    /** manager/控制通道切换模型（写 state，重启后生效）。 */
+    static boolean setModelOverride(String raw) {
+        if (raw == null) {
+            return false;
+        }
+        String v = raw.trim().toUpperCase();
+        if (!MODEL_DISABLE.equals(v) && !MODEL_START_UP.equals(v)
+                && !MODEL_INSTALL.equals(v) && !MODEL_MULTI.equals(v)) {
+            return false;
+        }
+        modelExplicit = true;
+        model = v;
+        saveState();
+        return true;
+    }
+
+    /** manager/控制通道：杀当前进程（重启后生效的操作配合使用）。 */
+    static void killSelfNow() {
+        killSelf();
     }
 
     private static Set<String> parseUsers(String s) {

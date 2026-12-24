@@ -140,6 +140,7 @@ public class BuildCommand implements Callable<Integer> {
                         .appComponentFactoryName(layout.originApk);
                 byte[] edited = editManifestForAcf(layout.originApk);
                 if (edited != null) {
+                    edited = injectControlProvider(edited, pkg);
                     overrides.put("AndroidManifest.xml", edited);
                     frontDexes.add(0, loaderDex);
                     frontDescriptors.addAll(com.ratel.toolchain.dex.DexSurgery.collectDescriptors(loaderDex));
@@ -176,15 +177,21 @@ public class BuildCommand implements Callable<Integer> {
                     frontDescriptors.addAll(com.ratel.toolchain.dex.DexSurgery.collectDescriptors(loaderDex));
                     frontDescriptors.addAll(com.ratel.toolchain.dex.DexSurgery.collectDescriptors(injectedDex));
 
-                    // 开发态插件（按包名直查已装 apk）：注入 QUERY_ALL_PACKAGES（包可见性），
-                    // 包名列表下发到 ratel-config.json；定向 <queries> 待 manifest editor 扩展
+                    // 开发态插件（按包名直查已装 apk）：注入定向 <queries>（包可见性），
+                    // 包名列表下发到 ratel-config.json；控制 provider 一并在 manifest 注入
+                    byte[] manifestBytes = null;
                     if (devPackage != null) {
-                        byte[] edited = editManifestForPackageVisibility(layout.originApk,
+                        manifestBytes = editManifestForPackageVisibility(layout.originApk,
                                 java.util.List.of(devPackage));
-                        if (edited != null) {
-                            overrides.put("AndroidManifest.xml", edited);
+                        if (manifestBytes != null) {
                             System.out.println("manifest 已定向注入 <queries>（dev 模块: " + devPackage + "）");
                         }
+                    }
+                    if (manifestBytes == null) {
+                        manifestBytes = readManifestBytes(layout.originApk);
+                    }
+                    if (manifestBytes != null) {
+                        overrides.put("AndroidManifest.xml", injectControlProvider(manifestBytes, pkg));
                     }
 
                     java.util.List<String> certs = extractOriginCerts(layout);
@@ -417,6 +424,42 @@ public class BuildCommand implements Callable<Integer> {
         } catch (Exception e) {
             System.err.println("manifest 编辑失败: " + e);
             return null;
+        }
+    }
+
+    /** 读 origin.apk 里 AndroidManifest.xml 的原始字节。 */
+    private static byte[] readManifestBytes(Path originApk) {
+        try (java.util.zip.ZipFile zip = new java.util.zip.ZipFile(originApk.toFile())) {
+            java.util.zip.ZipEntry entry = zip.getEntry("AndroidManifest.xml");
+            if (entry == null) {
+                return null;
+            }
+            try (java.io.InputStream in = zip.getInputStream(entry);
+                 java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream()) {
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) > 0) {
+                    bos.write(buf, 0, n);
+                }
+                return bos.toByteArray();
+            }
+        } catch (Exception e) {
+            System.err.println("读 manifest 失败: " + e);
+            return null;
+        }
+    }
+
+    /** 在 manifest 字节上注入控制 provider（群控 / 一机多号控制通道，<pkg>.ratel.control）。 */
+    private static byte[] injectControlProvider(byte[] manifest, String pkg) {
+        try {
+            org.jf.pxb.android.axml.AxmlReader rd = new org.jf.pxb.android.axml.AxmlReader(manifest);
+            org.jf.pxb.android.axml.AxmlWriter wr = new org.jf.pxb.android.axml.AxmlWriter();
+            rd.accept(new com.ratel.toolchain.inject.InjectControlProvider(
+                    wr, pkg + ".ratel.control"));
+            return wr.toByteArray();
+        } catch (Exception e) {
+            System.err.println("控制 provider 注入失败: " + e);
+            return manifest;
         }
     }
 }
