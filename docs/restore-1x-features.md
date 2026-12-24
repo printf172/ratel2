@@ -45,7 +45,10 @@ hiddenapibypass / 现有 native 文件重定向 / 模块加载）上重写这些
   - 第五切片：安装时间伪装——`PackageInfo.firstInstallTime/lastUpdateTime` 每用户 0~120s 偏移
     （SignatureProxy 的 getPackageInfo 拦截调用 EnvMock.patchPackageInfo）；老指纹文件缺字段时
     以 androidId 派生稳定回退值并回填落盘（避免抖动值漂移）。
-  - 待补：TimeFake 的文件 mtime、网络/文件特征等。
+  - 第六切片：文件 mtime 伪装——native `ratel_set_fake_mtime` + stat/lstat/fstatat 命中
+    apk路径 / lib 目录时返回加偏移的 mtime（对齐 1.x fakeLibDir/fakeSourceDir）；
+    e2eVenv 断言 apk lastModified 已伪装 / 跨用户不同 / 同用户稳定。
+  - 待补：网络/文件特征等。
 - [x] **P4 云端热发**：`project.yaml` `hotModule.url` → `ratel-config.json` hotModuleUrl；主进程
   异步拉取配置（沿用 1.x `{"status":0,"data":[{"fileHash","ossUrl","enable"}]}`），下载 +
   校验（含 xposed_init/native_init）落盘 `files/ratel/hot/modules/`，下次启动由 ModuleLoader

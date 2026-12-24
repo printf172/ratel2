@@ -29,6 +29,7 @@ extern "C" JNIEXPORT jboolean JNICALL impl_nativeRedirectFile(JNIEnv *env, jclas
 extern "C" JNIEXPORT jboolean JNICALL impl_nativeRedirectDir(JNIEnv *env, jclass, jstring fromDir, jstring toDir);
 extern "C" JNIEXPORT jboolean JNICALL impl_nativeWhitelistDir(JNIEnv *env, jclass, jstring path);
 extern "C" JNIEXPORT jboolean JNICALL impl_nativeSetFakeProperty(JNIEnv *env, jclass, jstring name, jstring value);
+extern "C" JNIEXPORT jboolean JNICALL impl_nativeSetFakeMtime(JNIEnv *env, jclass, jstring path, jlong mtime);
 extern "C" JNIEXPORT jboolean JNICALL impl_nativeRedirectSuspend(JNIEnv *env, jclass);
 extern "C" JNIEXPORT jboolean JNICALL impl_nativeRedirectResume(JNIEnv *env, jclass);
 
@@ -386,6 +387,7 @@ Java_com_ratel_runtime_RatelJNI_registerNatives(JNIEnv *env, jclass, jstring cla
         {"nativeRedirectDir", "(Ljava/lang/String;Ljava/lang/String;)Z", (void *) impl_nativeRedirectDir},
         {"nativeWhitelistDir", "(Ljava/lang/String;)Z", (void *) impl_nativeWhitelistDir},
         {"nativeSetFakeProperty", "(Ljava/lang/String;Ljava/lang/String;)Z", (void *) impl_nativeSetFakeProperty},
+        {"nativeSetFakeMtime", "(Ljava/lang/String;J)Z", (void *) impl_nativeSetFakeMtime},
         {"nativeRedirectSuspend", "()Z", (void *) impl_nativeRedirectSuspend},
         {"nativeRedirectResume", "()Z", (void *) impl_nativeRedirectResume},
         {"nativeHookMethod",

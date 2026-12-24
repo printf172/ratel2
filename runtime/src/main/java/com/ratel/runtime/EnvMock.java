@@ -24,7 +24,7 @@ final class EnvMock {
     private EnvMock() {
     }
 
-    static void init(String pkg) {
+    static void init(String pkg, String apkPath) {
         if (installed) {
             return;
         }
@@ -70,6 +70,7 @@ final class EnvMock {
             } catch (Throwable t) {
                 Bootstrap.log("envMock native property failed: " + t);
             }
+            installFileTime(apkPath, fp);
             Bootstrap.log("envMock: installed (persist=" + multi + ") serial=" + fp.serial);
         } catch (Throwable t) {
             Bootstrap.log("envMock init failed: " + t);
@@ -396,6 +397,30 @@ final class EnvMock {
             return fp.serial;
         }
         return null;
+    }
+
+    /** 文件 mtime 伪装（TimeFake）：apk 与 lib 目录 mtime 加每用户偏移（对齐 1.x fakeLibDir/fakeSourceDir）。 */
+    private static void installFileTime(String apkPath, DeviceFingerprint fp) {
+        try {
+            if (apkPath != null) {
+                long real = new java.io.File(apkPath).lastModified();
+                Bootstrap.log("envMock: apk mtime path=" + apkPath + " real=" + real
+                        + " offset=" + fp.installTimeOffset);
+                if (real > 0) {
+                    Natives.nativeSetFakeMtime(apkPath, real + fp.installTimeOffset);
+                }
+            }
+            for (String lib : new String[]{
+                    "/data/data/" + sPkg + "/lib",
+                    "/data/user/0/" + sPkg + "/lib"}) {
+                long real = new java.io.File(lib).lastModified();
+                if (real > 0) {
+                    Natives.nativeSetFakeMtime(lib, real + fp.installTimeOffset);
+                }
+            }
+        } catch (Throwable t) {
+            Bootstrap.log("envMock filetime failed: " + t);
+        }
     }
 
     // ---- SystemClock.elapsedRealtime / elapsedRealtimeNanos 抖动（1.x TimeFake 核心） ----

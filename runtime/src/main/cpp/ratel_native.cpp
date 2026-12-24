@@ -277,6 +277,22 @@ static mode_t take_mode(int flags, va_list ap) {
     return 0;
 }
 
+// ---- 文件 mtime 伪装（TimeFake：apk/lib 安装时间抖动） ----
+static std::unordered_map<std::string, long long> g_fake_mtimes;
+static std::mutex g_fake_mtime_mutex;
+
+static void apply_fake_mtime_ts(const char *path, struct timespec *ts) {
+    if (path == nullptr || ts == nullptr) {
+        return;
+    }
+    std::lock_guard<std::mutex> lk(g_fake_mtime_mutex);
+    auto it = g_fake_mtimes.find(path);
+    if (it != g_fake_mtimes.end()) {
+        ts->tv_sec = it->second;
+        ts->tv_nsec = 0;
+    }
+}
+
 static int (*orig_open)(const char *, int, ...);
 static int my_open(const char *path, int flags, ...) {
     std::string mb;
@@ -314,37 +330,49 @@ static int my_openat_2(int dirfd, const char *path, int flags) {
 static int (*orig_stat)(const char *, struct stat *);
 static int my_stat(const char *path, struct stat *st) {
     std::string mb;
-    return orig_stat(mapped(path, &mb), st);
+    int r = orig_stat(mapped(path, &mb), st);
+    if (r == 0) apply_fake_mtime_ts(path, &st->st_mtim);
+    return r;
 }
 
 static int (*orig_lstat)(const char *, struct stat *);
 static int my_lstat(const char *path, struct stat *st) {
     std::string mb;
-    return orig_lstat(mapped(path, &mb), st);
+    int r = orig_lstat(mapped(path, &mb), st);
+    if (r == 0) apply_fake_mtime_ts(path, &st->st_mtim);
+    return r;
 }
 
 static int (*orig_fstatat)(int, const char *, struct stat *, int);
 static int my_fstatat(int dirfd, const char *path, struct stat *st, int flags) {
     std::string mb;
-    return orig_fstatat(dirfd, mapped(path, &mb), st, flags);
+    int r = orig_fstatat(dirfd, mapped(path, &mb), st, flags);
+    if (r == 0) apply_fake_mtime_ts(path, &st->st_mtim);
+    return r;
 }
 
 static int (*orig_stat64)(const char *, struct stat64 *);
 static int my_stat64(const char *path, struct stat64 *st) {
     std::string mb;
-    return orig_stat64(mapped(path, &mb), st);
+    int r = orig_stat64(mapped(path, &mb), st);
+    if (r == 0) apply_fake_mtime_ts(path, &st->st_mtim);
+    return r;
 }
 
 static int (*orig_lstat64)(const char *, struct stat64 *);
 static int my_lstat64(const char *path, struct stat64 *st) {
     std::string mb;
-    return orig_lstat64(mapped(path, &mb), st);
+    int r = orig_lstat64(mapped(path, &mb), st);
+    if (r == 0) apply_fake_mtime_ts(path, &st->st_mtim);
+    return r;
 }
 
 static int (*orig_fstatat64)(int, const char *, struct stat64 *, int);
 static int my_fstatat64(int dirfd, const char *path, struct stat64 *st, int flags) {
     std::string mb;
-    return orig_fstatat64(dirfd, mapped(path, &mb), st, flags);
+    int r = orig_fstatat64(dirfd, mapped(path, &mb), st, flags);
+    if (r == 0) apply_fake_mtime_ts(path, &st->st_mtim);
+    return r;
 }
 
 static int (*orig_access)(const char *, int);
@@ -639,6 +667,20 @@ int ratel_whitelist_dir(const char *path) {
     return 0;
 }
 
+/**
+ * 文件 mtime 伪装：stat/lstat/fstatat 命中 path 时返回给定 mtime（TimeFake 用）。
+ */
+__attribute__((visibility("default")))
+int ratel_set_fake_mtime(const char *path, long long mtime) {
+    if (path == nullptr) return -1;
+    {
+        std::lock_guard<std::mutex> lk(g_fake_mtime_mutex);
+        g_fake_mtimes[path] = mtime;
+    }
+    ensure_fs_hooks();
+    return 0;
+}
+
 } // extern "C"
 
 // 与分发的 ratel_native.h 保持二进制一致（模块按头文件编译）
@@ -712,6 +754,15 @@ impl_nativeSetFakeProperty(JNIEnv *env, jclass, jstring name, jstring value) {
     if (v != nullptr) {
         env->ReleaseStringUTFChars(value, v);
     }
+    return rc == 0 ? JNI_TRUE : JNI_FALSE;
+}
+
+// java 桥（RatelJNI 动态注册表引用）：文件 mtime 伪装
+extern "C" JNIEXPORT jboolean JNICALL
+impl_nativeSetFakeMtime(JNIEnv *env, jclass, jstring path, jlong mtime) {
+    const char *p = env->GetStringUTFChars(path, nullptr);
+    int rc = ratel_set_fake_mtime(p, static_cast<long long>(mtime));
+    env->ReleaseStringUTFChars(path, p);
     return rc == 0 ? JNI_TRUE : JNI_FALSE;
 }
 

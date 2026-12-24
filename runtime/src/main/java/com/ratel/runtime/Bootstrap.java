@@ -105,7 +105,7 @@ public final class Bootstrap {
         com.ratel.api.h.b = new VirtualEnvRuntime();
         if (ok) {
             try {
-                EnvMock.init(pkg);
+                EnvMock.init(pkg, apkPath);
             } catch (Throwable t) {
                 log("envMock init failed: " + t);
             }

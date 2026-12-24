@@ -236,6 +236,11 @@ tasks.register("e2eVenv") {
                 ?: throw GradleException("[e2e-venv] 缺少 venv-install 日志")
             return m.groupValues[1].trim()
         }
+        fun ftOf(log: String): String {
+            val m = Regex("venv-filetime=([^\\r\\n]+)").find(log)
+                ?: throw GradleException("[e2e-venv] 缺少 venv-filetime 日志")
+            return m.groupValues[1].trim()
+        }
 
         // step1: 默认用户首次启动
         clearLogs()
@@ -270,6 +275,9 @@ tasks.register("e2eVenv") {
         val ins1 = insOf(log)
         check(ins1.all { it.isDigit() } && ins1.toLong() > 0) { "step1 安装时间异常: $ins1" }
         println("[e2e-venv] PASS step1 安装时间已伪装: $ins1")
+        val ft1 = ftOf(log)
+        check(ft1.all { it.isDigit() } && ft1.toLong() > 0) { "step1 apk mtime 异常: $ft1" }
+        println("[e2e-venv] PASS step1 apk mtime 已伪装: $ft1")
 
         // step2: 切到 user_1
         clearLogs()
@@ -297,6 +305,9 @@ tasks.register("e2eVenv") {
         val ins3 = insOf(log)
         check(ins3 != ins1) { "step3 不同用户安装时间应不同: $ins3" }
         println("[e2e-venv] PASS step3 user_1 安装时间与 default_0 不同")
+        val ft3 = ftOf(log)
+        check(ft3 != ft1) { "step3 不同用户 apk mtime 应不同: $ft3" }
+        println("[e2e-venv] PASS step3 user_1 apk mtime 与 default_0 不同")
 
         // step4: 切回 default_0
         clearLogs()
@@ -321,6 +332,9 @@ tasks.register("e2eVenv") {
         val ins5 = insOf(log)
         check(ins5 == ins1) { "step5 同用户安装时间应稳定: $ins1 vs $ins5" }
         println("[e2e-venv] PASS step5 default_0 安装时间稳定")
+        val ft5 = ftOf(log)
+        check(ft5 == ft1) { "step5 同用户 apk mtime 应稳定: $ft1 vs $ft5" }
+        println("[e2e-venv] PASS step5 default_0 apk mtime 稳定")
         println("[e2e-venv] 全链通过 (device=$serial)")
     }
 }
@@ -408,20 +422,31 @@ tasks.register("e2eHot") {
                 println("[e2e-hot] ${if (hit) "PASS" else "FAIL"} $what")
                 if (!hit) throw GradleException("[e2e-hot] 断言失败: $what（期望包含 $needle）")
             }
+            // 轮询等待日志出现（lsplant 初始化在机器繁忙时可能耗时数秒，固定 sleep 会 flaky）
+            fun waitFor(needle: String, timeoutMs: Long = 30000): String {
+                val deadline = System.currentTimeMillis() + timeoutMs
+                var l = ""
+                while (System.currentTimeMillis() < deadline) {
+                    l = logs()
+                    if (l.contains(needle)) {
+                        return l
+                    }
+                    Thread.sleep(500)
+                }
+                return l
+            }
 
             // 第一次启动：拉取并下载（embed 为空，此时不加载模块）
             clearLogs()
             launch()
-            Thread.sleep(8000)
-            var log = logs()
+            var log = waitFor("hotModule: downloaded module.apk")
             expect(log, "hotModule: url=", "第一次启动读取热发配置")
             expect(log, "hotModule: downloaded module.apk", "热发模块已下载")
 
             // 第二次启动：加载热发模块
             clearLogs()
             launch()
-            Thread.sleep(7000)
-            log = logs()
+            log = waitFor("onResume -> ")
             expect(log, "hot module loaded: module.apk", "第二次启动加载热发模块")
             expect(log, "module entry ok", "热发模块入口执行")
             expect(log, "onResume -> ", "热发模块 hook 生效")

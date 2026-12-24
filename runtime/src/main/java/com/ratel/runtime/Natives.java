@@ -36,6 +36,9 @@ final class Natives {
     /** 系统属性伪装（__system_property_get）；value 传 null 表示清除。 */
     static native boolean nativeSetFakeProperty(String name, String value);
 
+    /** 文件 mtime 伪装（stat/lstat/fstatat 命中 path 时返回 mtime）。 */
+    static native boolean nativeSetFakeMtime(String path, long mtime);
+
     /** 重定向豁免（runtime 内部读 patched apk 时挂起重定向）。 */
     static native boolean nativeRedirectSuspend();
 

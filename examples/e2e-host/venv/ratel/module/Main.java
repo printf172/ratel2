@@ -53,6 +53,9 @@ public class Main extends RatelModule {
                 Log.i(TAG, "venv-elapsed=" + android.os.SystemClock.elapsedRealtime()
                         + "," + (android.os.SystemClock.elapsedRealtimeNanos() / 1000000L));
                 Log.i(TAG, "venv-install=" + installTime(activity));
+                Log.i(TAG, "venv-filetime=" + new java.io.File(
+                        activity.getApplicationInfo().sourceDir).lastModified());
+                Log.i(TAG, "venv-src=" + activity.getApplicationInfo().sourceDir);
             }
         });
     }

@@ -158,6 +158,7 @@ WifiInfo MAC/SSID/BSSID、LocationManager 定位、MediaDrm deviceUniqueId，以
 （IPhoneSubInfo / IDeviceIdentifiersPolicyService / ITelephony 的 String 返回方法）。
 每用户指纹存 `<userDir>/fake/fingerprint.properties`（MULTI 持久化，START_UP 每次启动重新生成）。
 native 侧 `__system_property_get` 同步 hook（ro.serialno 等，`nativeSetFakeProperty` 下发）。
+文件 mtime 伪装：`ratel_set_fake_mtime`（apk/lib 目录，stat/lstat/fstatat 命中返回加偏移）。
 
 ### 云端热发（hotModule.url）
 
