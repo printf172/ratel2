@@ -33,6 +33,9 @@ final class Natives {
     /** 白名单前缀：命中路径不参与重定向（runtime 自身目录等）。 */
     static native boolean nativeWhitelistDir(String path);
 
+    /** 系统属性伪装（__system_property_get）；value 传 null 表示清除。 */
+    static native boolean nativeSetFakeProperty(String name, String value);
+
     /** 重定向豁免（runtime 内部读 patched apk 时挂起重定向）。 */
     static native boolean nativeRedirectSuspend();
 

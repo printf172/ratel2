@@ -157,6 +157,7 @@ TelephonyManager 设备号、android_id、Build.getSerial、SystemProperties ser
 WifiInfo MAC/SSID/BSSID、LocationManager 定位、MediaDrm deviceUniqueId，以及 binder 代理层
 （IPhoneSubInfo / IDeviceIdentifiersPolicyService / ITelephony 的 String 返回方法）。
 每用户指纹存 `<userDir>/fake/fingerprint.properties`（MULTI 持久化，START_UP 每次启动重新生成）。
+native 侧 `__system_property_get` 同步 hook（ro.serialno 等，`nativeSetFakeProperty` 下发）。
 
 ### 云端热发（hotModule.url）
 

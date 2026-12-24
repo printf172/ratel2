@@ -185,6 +185,10 @@ tasks.register("e2eVenv") {
         File(ws, "module/src/main/java/ratel/module/Main.java").writeText(
             File(project.projectDir, "venv/ratel/module/Main.java").readText()
         )
+        // native 测试模块：模块初始化时用 __system_property_get 读 ro.serialno 并打日志
+        File(ws, "module/src/main/jni/nativemodule.c").writeText(
+            File(project.projectDir, "venv/jni/nativemodule.c").readText()
+        )
 
         runCmd("./gradlew", "ratelBuild", "-q", dir = ws)
         val outApk = File(ws, "out").listFiles { f: File -> f.name.endsWith("-ratel.apk") }!!.first()
@@ -244,6 +248,9 @@ tasks.register("e2eVenv") {
             "step1 IMEI 未伪装: $fp1"
         }
         println("[e2e-venv] PASS step1 指纹已伪装: $fp1")
+        val serial1 = Regex("serial=([^;]+)").find(fp1)?.groupValues?.get(1) ?: ""
+        check(serial1.isNotEmpty()) { "step1 serial 解析失败: $fp1" }
+        expect(log, "native serial=" + serial1, "step1 native 系统属性伪装生效")
         val loc1 = locOf(log)
         check(!loc1.contains("ERR:") && !loc1.contains("null")) { "step1 定位未伪装: $loc1" }
         println("[e2e-venv] PASS step1 定位已伪装: $loc1")

@@ -18,6 +18,7 @@
 
 #include <mutex>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, "RatelNative", __VA_ARGS__)
@@ -485,6 +486,57 @@ static int my_link(const char *old_path, const char *new_path) {
     return orig_link(mapped(old_path, &a), mapped(new_path, &b));
 }
 
+// ---- 系统属性伪装（envmock native 侧：__system_property_get） ----
+// Java 侧 SystemProperties.get 已 hook；native 代码读 ro.serialno 等走这里。
+
+static std::unordered_map<std::string, std::string> g_fake_props;
+static std::mutex g_fake_props_mutex;
+static int (*orig_system_property_get)(const char *, char *);
+static bool g_prop_hooked = false;
+
+static int my_system_property_get(const char *name, char *value) {
+    if (name != nullptr) {
+        std::lock_guard<std::mutex> lk(g_fake_props_mutex);
+        auto it = g_fake_props.find(name);
+        if (it != g_fake_props.end()) {
+            const std::string &v = it->second;
+            if (value != nullptr) {
+                // PROP_VALUE_MAX = 92（含结尾 0）
+                size_t n = v.size() < 91 ? v.size() : 91;
+                memcpy(value, v.c_str(), n + 1);
+            }
+            return (int) v.size();
+        }
+    }
+    return orig_system_property_get(name, value);
+}
+
+__attribute__((visibility("default")))
+int ratel_set_fake_property(const char *name, const char *value) {
+    if (name == nullptr) {
+        return -1;
+    }
+    {
+        std::lock_guard<std::mutex> lk(g_fake_props_mutex);
+        if (value == nullptr) {
+            g_fake_props.erase(name);
+        } else {
+            g_fake_props[name] = value;
+        }
+    }
+    if (!g_prop_hooked) {
+        void *addr = dlsym(RTLD_DEFAULT, "__system_property_get");
+        if (addr != nullptr) {
+            if (DobbyHook(addr, (dobby_dummy_func_t) my_system_property_get,
+                          (dobby_dummy_func_t *) &orig_system_property_get) == 0) {
+                g_prop_hooked = true;
+                LOGI("__system_property_get hooked for fake properties");
+            }
+        }
+    }
+    return 0;
+}
+
 static bool g_fs_hooks_installed = false;
 
 /** 惰性安装 libc 文件 API hook（重定向规则第一次注册时）。 */
@@ -647,6 +699,19 @@ impl_nativeWhitelistDir(JNIEnv *env, jclass, jstring path) {
     const char *p = env->GetStringUTFChars(path, nullptr);
     int rc = ratel_whitelist_dir(p);
     env->ReleaseStringUTFChars(path, p);
+    return rc == 0 ? JNI_TRUE : JNI_FALSE;
+}
+
+// java 桥（RatelJNI 动态注册表引用）：系统属性伪装（__system_property_get）
+extern "C" JNIEXPORT jboolean JNICALL
+impl_nativeSetFakeProperty(JNIEnv *env, jclass, jstring name, jstring value) {
+    const char *n = env->GetStringUTFChars(name, nullptr);
+    const char *v = value == nullptr ? nullptr : env->GetStringUTFChars(value, nullptr);
+    int rc = ratel_set_fake_property(n, v);
+    env->ReleaseStringUTFChars(name, n);
+    if (v != nullptr) {
+        env->ReleaseStringUTFChars(value, v);
+    }
     return rc == 0 ? JNI_TRUE : JNI_FALSE;
 }
 

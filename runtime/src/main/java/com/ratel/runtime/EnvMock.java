@@ -52,6 +52,14 @@ final class EnvMock {
             installLocation(fp);
             installMediaDrm(fp);
             installBinderProxies(fp);
+            try {
+                // native 侧系统属性伪装（__system_property_get）：Java SystemProperties hook 之外的路径
+                Natives.nativeSetFakeProperty("ro.serialno", fp.serial);
+                Natives.nativeSetFakeProperty("ro.boot.serialno", fp.serial);
+                Natives.nativeSetFakeProperty("ro.build.serial", fp.serial);
+            } catch (Throwable t) {
+                Bootstrap.log("envMock native property failed: " + t);
+            }
             Bootstrap.log("envMock: installed (persist=" + multi + ") serial=" + fp.serial);
         } catch (Throwable t) {
             Bootstrap.log("envMock init failed: " + t);

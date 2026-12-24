@@ -36,7 +36,10 @@ hiddenapibypass / 现有 native 文件重定向 / 模块加载）上重写这些
     `MediaDrm.getPropertyByteArray(deviceUniqueId)`；binder 代理层
     （`IPhoneSubInfo$Stub$Proxy` / `IDeviceIdentifiersPolicyService$Stub$Proxy` /
     `ITelephony$Stub$Proxy` 的 String 返回方法按指纹替换）。
-  - 待补：native 属性 hook（`__system_property_get`）、TimeFake、网络/文件特征等。
+  - 第三切片：native 系统属性伪装——`__system_property_get` hook（`ratel_set_fake_property`，
+    JNI `nativeSetFakeProperty`），EnvMock 下发 ro.serialno / ro.boot.serialno / ro.build.serial；
+    e2eVenv 增加 native serial 断言（测试 native 模块直接调 `__system_property_get`）。
+  - 待补：TimeFake、网络/文件特征等。
 - [x] **P4 云端热发**：`project.yaml` `hotModule.url` → `ratel-config.json` hotModuleUrl；主进程
   异步拉取配置（沿用 1.x `{"status":0,"data":[{"fileHash","ossUrl","enable"}]}`），下载 +
   校验（含 xposed_init/native_init）落盘 `files/ratel/hot/modules/`，下次启动由 ModuleLoader
