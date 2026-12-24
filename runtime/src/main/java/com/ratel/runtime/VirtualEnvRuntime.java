@@ -318,17 +318,24 @@ final class VirtualEnvRuntime implements j {
         }
         try {
             String base = "/data/data/" + pkg + "/files/ratel";
+            File fakeDir;
             if (MODEL_MULTI.equals(model)) {
                 String u = currentUser == null ? DEFAULT_USER : currentUser;
                 File userDir = new File(base + "/users/" + u);
+                fakeDir = new File(userDir, "fake");
                 deleteRecursively(new File(userDir, "data"));
                 deleteRecursively(new File(userDir, "de"));
-                deleteRecursively(new File(userDir, "fake"));
+                deleteRecursively(fakeDir);
             } else if (MODEL_INSTALL.equals(model)) {
-                deleteRecursively(new File(base, "fake/install"));
+                fakeDir = new File(base, "fake/install");
+                deleteRecursively(fakeDir);
             } else {
-                deleteRecursively(new File(base, "fake/startup"));
+                fakeDir = new File(base, "fake/startup");
+                deleteRecursively(fakeDir);
             }
+            Bootstrap.log("virtualEnv: resetEnv model=" + model
+                    + " user=" + (currentUser == null ? "-" : currentUser)
+                    + " fakeExistsAfterDelete=" + fakeDir.exists());
             clearDataExceptRatel();
             Bootstrap.log("virtualEnv: resetEnv (new device) user="
                     + (currentUser == null ? "-" : currentUser));

@@ -87,6 +87,23 @@ hiddenapibypass / 现有 native 文件重定向 / 模块加载）上重写这些
     - 新字段（buildProfile/advertisingId/oaid/cid/lac）持久化；老指纹文件缺字段用 androidId
       hash 稳定回退并回填
     - e2eVenv 新增断言：Build/Settings/build.prop 跨用户不同、同用户稳定、一键新机后变化
+  - 第十切片（参考 GitHub 开源伪装项目：DeviceSpoofLab-Hooks / DeviceResetSpoofer /
+    AndroidFaker）：
+    - 机型画像的 `Build.FINGERPRINT` 版本段对齐真实 `Build.VERSION.RELEASE`（修复
+      "fingerprint 写 Android 13、Build.VERSION 是 12" 的可检测矛盾）；补齐 Build.TAGS/TYPE/
+      USER/HOST/RADIO 与 IS_DEBUGGABLE/IS_EMULATOR/IS_USER/IS_USERDEBUG/IS_ENG
+    - `SystemProperties.getInt/getBoolean/getLong` 重载 + baseband 尾段按用户改写
+    - 运营商：`getNetworkOperator/getSimOperator/getNetworkOperatorName/getSimOperatorName/
+      getSimCountryIso/getNetworkCountryIso`（11 套运营商画像，每用户稳定）
+    - 蓝牙 `getAddress/getName`、`NetworkInterface.getHardwareAddress`（wlan/bt 假 MAC，
+      其它非 lo 置零）、`WifiManager.getScanResults` 清空（before 短路，不依赖定位权限）
+    - 安装来源：`getInstallerPackageName` / `InstallSourceInfo.getInstallingPackageName/
+      getUpdateOwnerPackageName/getPackageSource` → Play 商店（仅本 app）
+    - `StatFs` Java 方法偏移（Android 17+ 上 `StructStatVfs` 字段反射写入失效的兜底）
+    - e2eVenv 增断言：版本一致/运营商/安装来源/扫描清空/网卡 MAC/蓝牙/SystemProperties 重载
+    - 未采用（评估后放弃）：`Build.VERSION.SDK_INT` 改写（会改变 app/框架分支行为，风险高）、
+      WebView JS 注入（navigator/GPU/screen）、Locale/时区、Sensor/Battery/Camera/InputDevice/
+      Display 尺寸、AppSetID、eUICC、Account 列表、`/proc` 文件伪装
   - 待补：无（P2 所列项已覆盖）。
 - [x] **P4 云端热发**：`project.yaml` `hotModule.url` → `ratel-config.json` hotModuleUrl；主进程
   异步拉取配置（沿用 1.x `{"status":0,"data":[{"fileHash","ossUrl","enable"}]}`），下载 +
@@ -301,13 +318,18 @@ hiddenapibypass / 现有 native 文件重定向 / 模块加载）上重写这些
 
 - 1.x 清单内的功能项已全部恢复。仅 **SuperAppium 的 `sekiro/` 可选子包**未移植
   （依赖外部 `com.virjar.sekiro` 与 fastjson，属远程调试集成而非 UI XPath 核心）。
+- **Android 17（API 37）预览模拟器已有问题**：安装 libc 文件 hook 后，Java `File.delete()`
+  删目录在 libc `rmdir` 处 SIGILL（ILL_ILLOPC）——导致 `resetEnv`/`START_UP`/`INSTALL` 的
+  目录清理在该镜像崩溃（同镜像上 `File.delete(dir)` 也会崩）。API 33 模拟器与 API 31 真机
+  正常。待查（疑似 Dobby 与 Android 17 PAC/BTI 桩函数兼容）。
 - **一键新机语义（有意不加的两项）**：`resetEnv` 只重置「当前虚拟用户 + 该 app 全部进程」，
   不自动拉起 app（避免意外弹 UI、且 ROM 后台启动可能被拦；1.x 也无此步）；不提供
   「一次重置所有用户」（MULTI 下会销毁其它用户数据，当前无使用场景）。若后续有场景，
   现有 API 可直接组合：reset 后由 manager 调 `getLaunchIntentForPackage` 拉起；或遍历
   `availableUsers` 逐用户切过去 reset。
-> 验证矩阵：API 37 模拟器全套 e2e 通过；API 33 模拟器全套 e2e 通过；
-> 真机 Android 12（API 31，Xiaomi 22041216C，root）9 个 e2e 通过
-> （adb install 被 MIUI 拦截时回退 `su -c pm install`；provider 唤醒被 MIUI 拦截时
-> watchdog 回退 startActivity；e2eManager 守护拉起因 ROM 拦截跨应用唤醒/设备锁屏
-> 明确标 SKIP，其余断言通过）。
+> 验证矩阵：API 33 模拟器全套 e2e 通过（含第十切片新增断言与 e2eInstall）；API 37 模拟器
+> 其余 e2e 通过，但 `resetEnv`/目录删除在 API 37 预览镜像崩（见「已知未恢复/设计决策」）；
+> 真机 Android 12（API 31，Xiaomi 22041216C，root）9 个 e2e 通过（adb install 被 MIUI 拦截时
+> 回退 `su -c pm install`；provider 唤醒被 MIUI 拦截时 watchdog 回退 startActivity；
+> e2eManager 守护拉起因 ROM 拦截跨应用唤醒/设备锁屏明确标 SKIP，其余断言通过；本轮新增
+> 风控伪装仅 API 33 模拟器复测）。

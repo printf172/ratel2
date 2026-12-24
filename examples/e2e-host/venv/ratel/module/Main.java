@@ -73,6 +73,10 @@ public class Main extends RatelModule {
                         activity.getContentResolver(), "oaid"));
                 Log.i(TAG, "venv-buildprop=" + buildPropLine("ro.product.model")
                         + "|" + buildPropLine("ro.build.fingerprint"));
+                Log.i(TAG, "venv-carrier=" + carrier(activity));
+                Log.i(TAG, "venv-extra=" + extra(activity));
+                Log.i(TAG, "venv-ver=" + android.os.Build.VERSION.RELEASE + "|"
+                        + android.os.Build.VERSION.SDK_INT);
             }
         });
     }
@@ -186,6 +190,84 @@ public class Main extends RatelModule {
         } catch (Throwable t) {
             return "ERR:" + t;
         }
+    }
+
+    private static String carrier(Activity a) {
+        try {
+            android.telephony.TelephonyManager tm = (android.telephony.TelephonyManager)
+                    a.getSystemService(android.content.Context.TELEPHONY_SERVICE);
+            return tm.getNetworkOperator() + "|" + tm.getSimOperator() + "|"
+                    + tm.getNetworkOperatorName() + "|" + tm.getSimOperatorName() + "|"
+                    + tm.getSimCountryIso() + "|" + tm.getNetworkCountryIso();
+        } catch (Throwable t) {
+            return "ERR:" + t;
+        }
+    }
+
+    private static String extra(Activity a) {
+        StringBuilder sb = new StringBuilder();
+        try {
+            sb.append("inst=").append(a.getPackageManager()
+                    .getInstallerPackageName(a.getPackageName()));
+        } catch (Throwable t) {
+            sb.append("inst=ERR");
+        }
+        try {
+            android.content.pm.InstallSourceInfo isi = a.getPackageManager()
+                    .getInstallSourceInfo(a.getPackageName());
+            sb.append(";installing=").append(isi.getInstallingPackageName());
+        } catch (Throwable t) {
+            sb.append(";installing=ERR");
+        }
+        try {
+            String wlan = "";
+            java.util.Enumeration<java.net.NetworkInterface> en =
+                    java.net.NetworkInterface.getNetworkInterfaces();
+            while (en.hasMoreElements()) {
+                java.net.NetworkInterface ni = en.nextElement();
+                if ("wlan0".equals(ni.getName())) {
+                    byte[] hw = ni.getHardwareAddress();
+                    if (hw != null) {
+                        StringBuilder m = new StringBuilder();
+                        for (byte b : hw) {
+                            m.append(String.format("%02x", b));
+                        }
+                        wlan = m.toString();
+                    }
+                }
+            }
+            sb.append(";wlan=").append(wlan);
+        } catch (Throwable t) {
+            sb.append(";wlan=ERR");
+        }
+        try {
+            android.net.wifi.WifiManager wm = (android.net.wifi.WifiManager)
+                    a.getApplicationContext()
+                            .getSystemService(android.content.Context.WIFI_SERVICE);
+            sb.append(";scan=").append(wm == null ? -1 : wm.getScanResults().size());
+        } catch (Throwable t) {
+            sb.append(";scan=ERR");
+        }
+        try {
+            Class<?> sp = Class.forName("android.os.SystemProperties");
+            String g = (String) sp.getMethod("get", String.class).invoke(null, "ro.debuggable");
+            int gi = (Integer) sp.getMethod("getInt", String.class, int.class)
+                    .invoke(null, "ro.debuggable", -1);
+            boolean gb = (Boolean) sp.getMethod("getBoolean", String.class, boolean.class)
+                    .invoke(null, "ro.debuggable", true);
+            sb.append(";debug=").append(g).append("/").append(gi).append("/").append(gb);
+        } catch (Throwable t) {
+            sb.append(";debug=ERR");
+        }
+        try {
+            android.bluetooth.BluetoothAdapter ba =
+                    android.bluetooth.BluetoothAdapter.getDefaultAdapter();
+            sb.append(";bt=").append(ba == null ? "null"
+                    : (ba.getAddress() + "/" + ba.getName()));
+        } catch (Throwable t) {
+            sb.append(";bt=ERR");
+        }
+        return sb.toString();
     }
 
     private static String buildPropLine(String key) {

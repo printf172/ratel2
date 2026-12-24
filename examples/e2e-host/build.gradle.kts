@@ -285,6 +285,14 @@ tasks.register("e2eVenv") {
             Regex("venv-settings=([^\\r\\n]+)").find(log)?.groupValues?.get(1)?.trim() ?: ""
         fun buildPropOf(log: String): String =
             Regex("venv-buildprop=([^\\r\\n]+)").find(log)?.groupValues?.get(1)?.trim() ?: ""
+        fun verOf(log: String): String =
+            Regex("venv-ver=([^\\r\\n]+)").find(log)?.groupValues?.get(1)?.trim() ?: ""
+        fun extraOf(log: String): String =
+            Regex("venv-extra=([^\\r\\n]+)").find(log)?.groupValues?.get(1)?.trim() ?: ""
+        fun carrierOf(log: String): String =
+            Regex("venv-carrier=([^\\r\\n]+)").find(log)?.groupValues?.get(1)?.trim() ?: ""
+        fun btOf(extra: String): String =
+            Regex(";bt=([^;]*)").find(extra)?.groupValues?.get(1) ?: ""
 
         // step1: 默认用户首次启动
         clearLogs()
@@ -338,6 +346,19 @@ tasks.register("e2eVenv") {
         check(settings1.isNotEmpty() && !settings1.contains("ERR:")) { "step1 Settings 伪装异常: $settings1" }
         check(bp1.isNotEmpty() && !bp1.contains("ERR:")) { "step1 build.prop 伪装异常: $bp1" }
         println("[e2e-venv] PASS step1 Build/Settings/build.prop 伪装: $build1 | $settings1 | $bp1")
+        val rel1 = verOf(log).substringBefore('|')
+        check(rel1.isNotEmpty() && build1.contains(":" + rel1 + "/")) {
+            "step1 fingerprint 的 Android 版本未对齐 Build.VERSION.RELEASE: $rel1 vs $build1"
+        }
+        val extra1 = extraOf(log)
+        val carrier1 = carrierOf(log)
+        check(carrier1.startsWith("460") && carrier1.endsWith("|cn|cn")) { "step1 运营商伪装异常: $carrier1" }
+        check(extra1.contains("inst=com.android.vending")) { "step1 安装来源伪装失败: $extra1" }
+        check(extra1.contains("scan=0")) { "step1 Wi-Fi 扫描结果未清空: $extra1" }
+        check(extra1.contains("debug=0/0/false")) { "step1 SystemProperties int/bool 伪装失败: $extra1" }
+        val bt1 = btOf(extra1)
+        check(bt1.startsWith("02:")) { "step1 蓝牙 MAC/名称伪装异常: $extra1" }
+        println("[e2e-venv] PASS step1 版本一致/运营商/安装来源/扫描/网卡/蓝牙/SystemProperties 重载")
 
         // step2: 切到 user_1
         clearLogs()
@@ -378,6 +399,8 @@ tasks.register("e2eVenv") {
         check(settingsOf(log) != settings1) { "step3 不同用户 Settings 指纹应不同" }
         check(buildPropOf(log) != bp1) { "step3 不同用户 build.prop 应不同" }
         println("[e2e-venv] PASS step3 Build/Settings/build.prop 跨用户不同")
+        check(btOf(extraOf(log)) != bt1) { "step3 不同用户蓝牙 MAC 应不同" }
+        println("[e2e-venv] PASS step3 蓝牙 MAC 跨用户不同")
 
         // step4: 切回 default_0
         clearLogs()
@@ -414,6 +437,9 @@ tasks.register("e2eVenv") {
         check(settingsOf(log) == settings1) { "step5 同用户 Settings 指纹应稳定" }
         check(buildPropOf(log) == bp1) { "step5 同用户 build.prop 应稳定" }
         println("[e2e-venv] PASS step5 Build/Settings/build.prop 同用户稳定")
+        check(btOf(extraOf(log)) == bt1) { "step5 同用户蓝牙 MAC 应稳定" }
+        check(carrierOf(log) == carrier1) { "step5 同用户运营商应稳定" }
+        println("[e2e-venv] PASS step5 蓝牙 MAC/运营商同用户稳定")
 
         // step6: 一键新机（resetEnv）——当前用户不变，数据清空、设备指纹重置
         try {
@@ -436,6 +462,8 @@ tasks.register("e2eVenv") {
         check(settingsOf(log) != settings1) { "step6 一键新机后 Settings 指纹应变化" }
         check(buildPropOf(log) != bp1) { "step6 一键新机后 build.prop 应变化" }
         println("[e2e-venv] PASS step6 一键新机后 Build/Settings/build.prop 变化")
+        check(btOf(extraOf(log)) != bt1) { "step6 一键新机后蓝牙 MAC 应变化" }
+        println("[e2e-venv] PASS step6 一键新机后蓝牙 MAC 变化")
         println("[e2e-venv] 全链通过 (device=$serial)")
     }
 }
@@ -1105,7 +1133,11 @@ tasks.register("e2eInstall") {
         // 模拟重装：pm install -r（保留数据），apk mtime 变化 → 检测到重装 → 清数据 + 重置指纹
         val remote = "/data/local/tmp/ratel-install-reinstall.apk"
         runCmd(adbPath, "-s", serial, "push", outApk.absolutePath, remote, capture = true)
-        runCmd(adbPath, "-s", serial, "shell", "su -c 'pm install -r $remote'", capture = true)
+        try {
+            runCmd(adbPath, "-s", serial, "shell", "pm", "install", "-r", remote, capture = true)
+        } catch (e: Exception) {
+            runCmd(adbPath, "-s", serial, "shell", "su -c 'pm install -r $remote'", capture = true)
+        }
         clearLogs()
         launch()
         log = waitFor("venv-fp=")

@@ -20,6 +20,8 @@ final class EnvMock {
     private static boolean installed = false;
     private static String sPkg;
     private static DeviceFingerprint sFp;
+    private static final java.util.Set<Object> sInstallSources = java.util.Collections
+            .newSetFromMap(new java.util.IdentityHashMap<Object, Boolean>());
 
     private EnvMock() {
     }
@@ -73,6 +75,7 @@ final class EnvMock {
             installSdcard(pkg, dir);
             installSize(fp);
             installOaidSdks(fp);
+            installMoreSpoofs(fp);
             Bootstrap.log("envMock: installed (persist=" + multi + ") serial=" + fp.serial);
         } catch (Throwable t) {
             Bootstrap.log("envMock init failed: " + t);
@@ -108,7 +111,11 @@ final class EnvMock {
                 String name = m.getName();
                 if (!("getDeviceId".equals(name) || "getImei".equals(name) || "getMeid".equals(name)
                         || "getSubscriberId".equals(name) || "getSimSerialNumber".equals(name)
-                        || "getLine1Number".equals(name) || "getIccSerialNumber".equals(name))) {
+                        || "getLine1Number".equals(name) || "getIccSerialNumber".equals(name)
+                        || "getNetworkOperator".equals(name) || "getSimOperator".equals(name)
+                        || "getNetworkOperatorName".equals(name)
+                        || "getSimOperatorName".equals(name)
+                        || "getSimCountryIso".equals(name) || "getNetworkCountryIso".equals(name))) {
                     continue;
                 }
                 if (!String.class.equals(m.getReturnType())) {
@@ -131,6 +138,15 @@ final class EnvMock {
                         } else if ("getSimSerialNumber".equals(name)
                                 || "getIccSerialNumber".equals(name)) {
                             v = fp.iccid;
+                        } else if ("getNetworkOperator".equals(name)
+                                || "getSimOperator".equals(name)) {
+                            v = fp.mccMnc;
+                        } else if ("getNetworkOperatorName".equals(name)
+                                || "getSimOperatorName".equals(name)) {
+                            v = fp.carrierName;
+                        } else if ("getSimCountryIso".equals(name)
+                                || "getNetworkCountryIso".equals(name)) {
+                            v = "cn";
                         } else {
                             v = fp.line1Number;
                         }
@@ -236,8 +252,19 @@ final class EnvMock {
             setStaticField(build, "ID", p[7]);
             setStaticField(build, "DISPLAY", p[8]);
             setStaticField(build, "BOOTLOADER", p[9]);
-            setStaticField(build, "FINGERPRINT", p[10]);
+            setStaticField(build, "FINGERPRINT", profileFingerprint(fp));
             setStaticField(build, "SERIAL", fp.serial);
+            // fingerprint 的 type/tags 与 Build 字段一致；隐藏 debug/emulator 标记
+            setStaticField(build, "TAGS", "release-keys");
+            setStaticField(build, "TYPE", "user");
+            setStaticField(build, "USER", "android-build");
+            setStaticField(build, "HOST", "abfarm-" + Integer.toHexString(fp.androidId.hashCode()));
+            setStaticField(build, "RADIO", "unknown");
+            setStaticBoolean(build, "IS_DEBUGGABLE", false);
+            setStaticBoolean(build, "IS_EMULATOR", false);
+            setStaticBoolean(build, "IS_USER", true);
+            setStaticBoolean(build, "IS_USERDEBUG", false);
+            setStaticBoolean(build, "IS_ENG", false);
             Method m = build.getMethod("getSerial");
             RuntimeHook.hook(m, new Before() {
                 @Override
@@ -259,6 +286,33 @@ final class EnvMock {
         } catch (Throwable t) {
             Bootstrap.log("envMock build field " + name + " failed: " + t);
         }
+    }
+
+    private static void setStaticBoolean(Class<?> c, String name, boolean value) {
+        try {
+            java.lang.reflect.Field f = c.getDeclaredField(name);
+            f.setAccessible(true);
+            f.setBoolean(null, value);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /**
+     * 机型画像的 fingerprint，释放号对齐真实 Build.VERSION.RELEASE（避免
+     * "fingerprint 写 13 / Build.VERSION.RELEASE 是 12" 这种可被风控直接对出来的矛盾）。
+     */
+    private static String profileFingerprint(DeviceFingerprint fp) {
+        String[] p = fp.profile();
+        String f = p[10];
+        String rel = android.os.Build.VERSION.RELEASE;
+        int c1 = f.indexOf(':');
+        if (c1 > 0 && rel != null && !rel.isEmpty()) {
+            int c2 = f.indexOf('/', c1 + 1);
+            if (c2 > c1) {
+                return f.substring(0, c1 + 1) + rel + f.substring(c2);
+            }
+        }
+        return f;
     }
 
     private static void installBuildProp(DeviceFingerprint fp, File fakeDir) {
@@ -326,7 +380,13 @@ final class EnvMock {
         try {
             Class<?> sp = Class.forName("android.os.SystemProperties");
             for (final Method m : sp.getDeclaredMethods()) {
-                if (!"get".equals(m.getName()) || !String.class.equals(m.getReturnType())) {
+                final String mn = m.getName();
+                final boolean isGet = "get".equals(mn) && String.class.equals(m.getReturnType());
+                final boolean isInt = "getInt".equals(mn) && int.class.equals(m.getReturnType());
+                final boolean isBool = "getBoolean".equals(mn)
+                        && boolean.class.equals(m.getReturnType());
+                final boolean isLong = "getLong".equals(mn) && long.class.equals(m.getReturnType());
+                if (!isGet && !isInt && !isBool && !isLong) {
                     continue;
                 }
                 RuntimeHook.hook(m, new Before() {
@@ -337,8 +397,23 @@ final class EnvMock {
                             return;
                         }
                         String v = fake.get(args[0]);
-                        if (v != null) {
+                        if (v == null) {
+                            return;
+                        }
+                        if (isGet) {
                             param.a(v);
+                        } else if (isInt) {
+                            try {
+                                param.a(Integer.parseInt(v));
+                            } catch (Throwable ignored) {
+                            }
+                        } else if (isBool) {
+                            param.a(Boolean.parseBoolean(v) || "1".equals(v));
+                        } else if (isLong) {
+                            try {
+                                param.a(Long.parseLong(v));
+                            } catch (Throwable ignored) {
+                            }
                         }
                     }
                 });
@@ -361,7 +436,7 @@ final class EnvMock {
         map.put("ro.build.id", p[7]);
         map.put("ro.build.display.id", p[8]);
         map.put("ro.boot.bootloader", p[9]);
-        map.put("ro.build.fingerprint", p[10]);
+        map.put("ro.build.fingerprint", profileFingerprint(fp));
         map.put("ro.serialno", fp.serial);
         map.put("ro.boot.serialno", fp.serial);
         map.put("ro.build.serial", fp.serial);
@@ -371,7 +446,29 @@ final class EnvMock {
         map.put("sys.usb.config", "mtp");
         map.put("sys.usb.state", "mtp");
         map.put("adb_enabled", "0");
+        // 1.x SystemPropertiesFake：baseband 尾段按用户改写（保持格式与长度）
+        try {
+            String baseband = (String) Class.forName("android.os.SystemProperties")
+                    .getMethod("get", String.class).invoke(null, "gsm.version.baseband");
+            if (baseband != null && !baseband.trim().isEmpty()
+                    && !"unknown".equalsIgnoreCase(baseband)) {
+                map.put("gsm.version.baseband", mutateTail(baseband, fp));
+            }
+        } catch (Throwable ignored) {
+        }
         return map;
+    }
+
+    /** 保持长度，把尾段 4 个字符替换成每用户稳定的十六进制（baseband 假值）。 */
+    private static String mutateTail(String s, DeviceFingerprint fp) {
+        if (s.length() <= 4) {
+            return s;
+        }
+        String h = Integer.toHexString(fp.androidId.hashCode());
+        while (h.length() < 4) {
+            h = "0" + h;
+        }
+        return s.substring(0, s.length() - 4) + h.substring(h.length() - 4).toUpperCase();
     }
 
     // ---- WifiInfo.getMacAddress ----
@@ -857,6 +954,55 @@ final class EnvMock {
         } catch (Throwable t) {
             Bootstrap.log("envMock statvfs hook failed: " + t);
         }
+        // Android 17+ 对 StructStatVfs 字段反射写入不可靠：直接在 StatFs 的 Java 方法上加减 delta
+        try {
+            Class<?> statFs = Class.forName("android.os.StatFs");
+            for (final Method m : statFs.getDeclaredMethods()) {
+                final String n = m.getName();
+                final boolean blockCount = "getBlockCount".equals(n)
+                        || "getAvailableBlocks".equals(n) || "getFreeBlocks".equals(n)
+                        || "getBlockCountLong".equals(n) || "getAvailableBlocksLong".equals(n)
+                        || "getFreeBlocksLong".equals(n);
+                final boolean bytes = "getTotalBytes".equals(n)
+                        || "getAvailableBytes".equals(n) || "getFreeBytes".equals(n);
+                if (!(blockCount || bytes) || m.getParameterCount() != 0) {
+                    continue;
+                }
+                if (!"long".equals(m.getReturnType().getName())
+                        && !"int".equals(m.getReturnType().getName())) {
+                    continue;
+                }
+                RuntimeHook.hook(m, new After() {
+                    @Override
+                    void after(c.d param) {
+                        try {
+                            long v = ((Number) param.d).longValue();
+                            long nv;
+                            if (blockCount) {
+                                nv = v + fp.blockDiff;
+                            } else {
+                                long bs = 4096L;
+                                try {
+                                    java.lang.reflect.Method bsM = param.b.getClass()
+                                            .getMethod("getBlockSizeLong");
+                                    bs = ((Number) bsM.invoke(param.b)).longValue();
+                                } catch (Throwable ignored) {
+                                }
+                                nv = v + fp.blockDiff * bs;
+                            }
+                            if ("int".equals(m.getReturnType().getName())) {
+                                param.a((int) nv);
+                            } else {
+                                param.a(nv);
+                            }
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                });
+            }
+        } catch (Throwable t) {
+            Bootstrap.log("envMock statfs hook skip: " + t);
+        }
     }
 
     private static void applyMemoryDiff(Object memoryInfo, long diff) {
@@ -1145,6 +1291,151 @@ final class EnvMock {
                 });
             }
         } catch (Throwable ignored) {
+        }
+    }
+
+    /**
+     * 参考开源 LSPosed 设备伪装模块（DeviceSpoofLab-Hooks / AndroidFaker）补齐的表面：
+     * 蓝牙 MAC/名称、NetworkInterface.getHardwareAddress、Wi-Fi 扫描结果、安装来源。
+     */
+    private static void installMoreSpoofs(final DeviceFingerprint fp) {
+        try {
+            Class<?> ba = Class.forName("android.bluetooth.BluetoothAdapter");
+            for (final Method m : ba.getDeclaredMethods()) {
+                if ("getAddress".equals(m.getName()) && String.class.equals(m.getReturnType())) {
+                    RuntimeHook.hook(m, new Before() {
+                        @Override
+                        void before(c.d param) {
+                            param.a(fp.mac);
+                        }
+                    });
+                } else if ("getName".equals(m.getName())
+                        && String.class.equals(m.getReturnType())) {
+                    RuntimeHook.hook(m, new Before() {
+                        @Override
+                        void before(c.d param) {
+                            param.a(fp.profile()[2]);
+                        }
+                    });
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
+            Class<?> ni = Class.forName("java.net.NetworkInterface");
+            Method m = ni.getMethod("getHardwareAddress");
+            // before 直接给结果：部分 ROM/模拟器上原方法会因读不到 /sys 抛异常（我们拿不到 after）
+            RuntimeHook.hook(m, new Before() {
+                @Override
+                void before(c.d param) {
+                    Object self = param.b;
+                    String name = "";
+                    try {
+                        name = (String) self.getClass().getMethod("getName").invoke(self);
+                    } catch (Throwable ignored) {
+                    }
+                    if (name == null || "lo".equals(name)) {
+                        param.a(null);
+                        return;
+                    }
+                    if (name.startsWith("wlan") || name.startsWith("wifi")
+                            || name.startsWith("bt") || name.startsWith("bnep")) {
+                        param.a(macBytes(fp.mac));
+                    } else {
+                        param.a(new byte[]{0, 0, 0, 0, 0, 0});
+                    }
+                }
+            });
+        } catch (Throwable ignored) {
+        }
+        try {
+            Class<?> wm = Class.forName("android.net.wifi.WifiManager");
+            for (final Method m : wm.getDeclaredMethods()) {
+                if (!"getScanResults".equals(m.getName())) {
+                    continue;
+                }
+                // before 短路：避免无定位权限时原方法先抛 SecurityException
+                RuntimeHook.hook(m, new Before() {
+                    @Override
+                    void before(c.d param) {
+                        param.a(java.util.Collections.emptyList());
+                    }
+                });
+            }
+        } catch (Throwable ignored) {
+        }
+        // 安装来源伪装成 Play 商店（仅本 app）
+        try {
+            Class<?> apm = Class.forName("android.app.ApplicationPackageManager");
+            for (final Method m : apm.getDeclaredMethods()) {
+                if ("getInstallerPackageName".equals(m.getName()) && m.getParameterCount() == 1
+                        && String.class.equals(m.getParameterTypes()[0])) {
+                    RuntimeHook.hook(m, new Before() {
+                        @Override
+                        void before(c.d param) {
+                            if (param.c != null && param.c.length == 1
+                                    && sPkg.equals(param.c[0])) {
+                                param.a("com.android.vending");
+                            }
+                        }
+                    });
+                } else if ("getInstallSourceInfo".equals(m.getName())
+                        && m.getParameterCount() == 1
+                        && String.class.equals(m.getParameterTypes()[0])) {
+                    RuntimeHook.hook(m, new After() {
+                        @Override
+                        void after(c.d param) {
+                            if (param.d != null && param.c != null
+                                    && sPkg.equals(param.c[0])) {
+                                sInstallSources.add(param.d);
+                            }
+                        }
+                    });
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
+            Class<?> info = Class.forName("android.content.pm.InstallSourceInfo");
+            for (final Method m : info.getDeclaredMethods()) {
+                final String n = m.getName();
+                if (("getInstallingPackageName".equals(n)
+                        || "getUpdateOwnerPackageName".equals(n))
+                        && String.class.equals(m.getReturnType())) {
+                    RuntimeHook.hook(m, new Before() {
+                        @Override
+                        void before(c.d param) {
+                            if (sInstallSources.contains(param.b)) {
+                                param.a("com.android.vending");
+                            }
+                        }
+                    });
+                } else if ("getPackageSource".equals(n)
+                        && int.class.equals(m.getReturnType())) {
+                    RuntimeHook.hook(m, new Before() {
+                        @Override
+                        void before(c.d param) {
+                            if (sInstallSources.contains(param.b)) {
+                                param.a(1);
+                            }
+                        }
+                    });
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static byte[] macBytes(String mac) {
+        try {
+            String[] p = mac.split(":");
+            byte[] out = new byte[p.length];
+            for (int i = 0; i < p.length; i++) {
+                out[i] = (byte) Integer.parseInt(p[i], 16);
+            }
+            return out;
+        } catch (Throwable t) {
+            return new byte[]{2, 0, 0, 0, 0, 1};
         }
     }
 }

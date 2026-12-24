@@ -40,6 +40,18 @@ final class DeviceFingerprint {
     String oaid;
     int cid;
     int lac;
+    String mccMnc;
+    String carrierName;
+
+    /** 运营商画像表（mccmnc, 名称），每用户随机选一套。 */
+    static final String[][] CARRIERS = {
+            {"46000", "CHINA MOBILE"}, {"46001", "CHINA UNICOM"},
+            {"46003", "CHINA TELECOM"}, {"46004", "CHINA MOBILE"},
+            {"46005", "CHINA TELECOM"}, {"46006", "CHINA UNICOM"},
+            {"46002", "CHINA MOBILE"}, {"46007", "CHINA MOBILE"},
+            {"46008", "CHINA MOBILE"}, {"46009", "CHINA UNICOM"},
+            {"46011", "CHINA TELECOM"},
+    };
 
     /**
      * 机型画像表（每列：brand, manufacturer, model, device, product, board, hardware,
@@ -157,6 +169,15 @@ final class DeviceFingerprint {
         String lacStr = p.getProperty("lac");
         fp.lac = lacStr == null
                 ? 1 + Math.abs(fp.androidId.hashCode() / 13) % 60000 : (int) parseLong(lacStr);
+        String carrier = p.getProperty("mccMnc");
+        if (carrier == null || carrier.trim().isEmpty()) {
+            int idx = Math.abs(fp.androidId.hashCode()) % CARRIERS.length;
+            fp.mccMnc = CARRIERS[idx][0];
+            fp.carrierName = CARRIERS[idx][1];
+        } else {
+            fp.mccMnc = carrier;
+            fp.carrierName = p.getProperty("carrierName", "CHINA MOBILE");
+        }
         if (fp.imei == null || fp.serial == null || fp.androidId == null) {
             return null;
         }
@@ -195,6 +216,8 @@ final class DeviceFingerprint {
             p.setProperty("oaid", fp.oaid);
             p.setProperty("cid", String.valueOf(fp.cid));
             p.setProperty("lac", String.valueOf(fp.lac));
+            p.setProperty("mccMnc", fp.mccMnc);
+            p.setProperty("carrierName", fp.carrierName);
             try (FileOutputStream out = new FileOutputStream(file)) {
                 p.store(out, "ratel device fingerprint");
             }
@@ -233,6 +256,9 @@ final class DeviceFingerprint {
         fp.oaid = java.util.UUID.randomUUID().toString();
         fp.cid = 10000 + r.nextInt(50000);
         fp.lac = 1 + r.nextInt(60000);
+        int ci = r.nextInt(CARRIERS.length);
+        fp.mccMnc = CARRIERS[ci][0];
+        fp.carrierName = CARRIERS[ci][1];
         return fp;
     }
 

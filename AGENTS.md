@@ -169,6 +169,10 @@ advertising_id/oaid/pps_oaid/adb_enabled=0）、ro.debuggable=0 与 USB 状态�
 SIM 订阅与基站 cid/lac、ILocationManager binder 定位、IPv6 末 3 字节扰动、
 /dev/ashmem boot_id 别名、OAID/广告 ID 厂商 SDK 钩子；`resetEnv` 一键新机清数据 + 重置全套指纹。
 指纹字段新增 buildProfile/advertisingId/oaid/cid/lac（老文件缺字段按 androidId hash 回退）。
+补（参考开源伪装项目）：fingerprint 版本段对齐 Build.VERSION.RELEASE、Build TAGS/TYPE/
+USER/HOST/RADIO/IS_DEBUGGABLE/IS_EMULATOR/IS_USER、SystemProperties getInt/getBoolean/
+getLong 与 baseband、运营商画像、蓝牙 MAC/名称、NetworkInterface.getHardwareAddress、
+WifiManager.getScanResults 清空、安装来源伪装 Play 商店、StatFs Java 偏移（API 37 兜底）。
 
 ### 云端热发（hotModule.url）
 
@@ -392,6 +396,9 @@ snakeyaml、hiddenapibypass（AAR）。
 
 ## 已知问题 / 待办
 
+- **Android 17（API 37）预览模拟器**：安装 libc 文件 hook 后 Java `File.delete()` 删目录在
+  libc `rmdir` 处 SIGILL（ILL_ILLOPC），影响 `resetEnv`/`START_UP`/`INSTALL` 的目录清理；
+  疑似 Dobby 与 Android 17 PAC/BTI 桩函数不兼容，待查。API 33 模拟器与 API 31 真机正常。
 - `InitCommand` 双花括号内联调 CertCommand（hack，待重构为共享服务）。
 - so 的 STORED+16KB 对齐未处理（runtime 注入的 so 走 assets 释放路径加载，不受影响；
   用户级文件替换功能已移除——dex 走混编/smali 正路、so 走 native hook、axml/资源不开放）。

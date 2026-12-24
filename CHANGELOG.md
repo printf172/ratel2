@@ -36,6 +36,16 @@
     ILocationManager binder 定位、IPv6 末 3 字节扰动、`/dev/ashmem` boot_id 别名
   - OAID / 广告 ID：Settings 键 + 厂商 SDK（vivo/OPPO/华为/MTK MdidSdk）
   - e2eVenv 增加 Build/Settings/build.prop 跨用户/同用户/一键新机断言（真机通过）
+- **参考 GitHub 伪装项目再加强**（DeviceSpoofLab-Hooks / DeviceResetSpoofer / AndroidFaker）：
+  - fingerprint 的 Android 版本段对齐真实 `Build.VERSION.RELEASE`；Build TAGS/TYPE/USER/
+    HOST/RADIO + IS_DEBUGGABLE/IS_EMULATOR/IS_USER 等标记
+  - SystemProperties getInt/getBoolean/getLong 重载 + baseband 尾段伪装
+  - 运营商（mccmnc/名称/国家）、蓝牙 MAC/名称、NetworkInterface.getHardwareAddress、
+    WifiManager.getScanResults 清空（before 短路）、安装来源伪装 Play 商店（仅本 app）
+  - StatFs Java 方法偏移（Android 17+ StructStatVfs 反射写失效的兜底）
+  - e2eVenv 增断言（API 33 模拟器全套通过，含 e2eInstall/e2eVenv）
+  - 已知问题：API 37 预览模拟器上 File.delete(目录) 在 libc rmdir 处 SIGILL（fs hook 相关），
+    resetEnv/START_UP/INSTALL 的目录清理在该镜像崩溃，待查（API 33/真机 API 31 正常）
 - **真机验证**：Android 12（API 31，Xiaomi 22041216C，root）9 个 e2e 通过；其中 e2eManager
   的守护拉起因 MIUI 拦截跨应用唤醒（设备锁屏/未授「关联启动」）明确标 SKIP，其余断言通过
 - **文档**：`docs/restore-1x-features.md` P2/P3/P5 标记 `[x]`；`docs/project-yaml.md` INSTALL 语义；
