@@ -301,6 +301,11 @@ hiddenapibypass / 现有 native 文件重定向 / 模块加载）上重写这些
 
 - 1.x 清单内的功能项已全部恢复。仅 **SuperAppium 的 `sekiro/` 可选子包**未移植
   （依赖外部 `com.virjar.sekiro` 与 fastjson，属远程调试集成而非 UI XPath 核心）。
+- **一键新机语义（有意不加的两项）**：`resetEnv` 只重置「当前虚拟用户 + 该 app 全部进程」，
+  不自动拉起 app（避免意外弹 UI、且 ROM 后台启动可能被拦；1.x 也无此步）；不提供
+  「一次重置所有用户」（MULTI 下会销毁其它用户数据，当前无使用场景）。若后续有场景，
+  现有 API 可直接组合：reset 后由 manager 调 `getLaunchIntentForPackage` 拉起；或遍历
+  `availableUsers` 逐用户切过去 reset。
 > 验证矩阵：API 37 模拟器全套 e2e 通过；API 33 模拟器全套 e2e 通过；
 > 真机 Android 12（API 31，Xiaomi 22041216C，root）9 个 e2e 通过
 > （adb install 被 MIUI 拦截时回退 `su -c pm install`；provider 唤醒被 MIUI 拦截时
