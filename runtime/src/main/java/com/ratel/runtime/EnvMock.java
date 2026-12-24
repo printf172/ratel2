@@ -52,6 +52,7 @@ final class EnvMock {
             installLocation(fp);
             installMediaDrm(fp);
             installBinderProxies(fp);
+            installClock(fp);
             try {
                 // native 侧系统属性伪装（__system_property_get）：Java SystemProperties hook 之外的路径
                 Natives.nativeSetFakeProperty("ro.serialno", fp.serial);
@@ -74,6 +75,16 @@ final class EnvMock {
         }
 
         abstract void before(c.d param) throws Throwable;
+    }
+
+    /** after-hook 回调基类。 */
+    private abstract static class After extends c {
+        @Override
+        public void b(c.d param) throws Throwable {
+            after(param);
+        }
+
+        abstract void after(c.d param) throws Throwable;
     }
 
     // ---- TelephonyManager ----
@@ -376,5 +387,40 @@ final class EnvMock {
             return fp.serial;
         }
         return null;
+    }
+
+    // ---- SystemClock.elapsedRealtime / elapsedRealtimeNanos 抖动（1.x TimeFake 核心） ----
+
+    private static void installClock(final DeviceFingerprint fp) {
+        try {
+            Class<?> clock = Class.forName("android.os.SystemClock");
+            for (final Method m : clock.getDeclaredMethods()) {
+                if (!java.lang.reflect.Modifier.isStatic(m.getModifiers())) {
+                    continue;
+                }
+                if (!"long".equals(m.getReturnType().getName())) {
+                    continue;
+                }
+                if ("elapsedRealtime".equals(m.getName())) {
+                    RuntimeHook.hook(m, new After() {
+                        @Override
+                        void after(c.d param) {
+                            long v = (Long) param.d;
+                            param.a(v + fp.elapsedRealtimeDiff);
+                        }
+                    });
+                } else if ("elapsedRealtimeNanos".equals(m.getName())) {
+                    RuntimeHook.hook(m, new After() {
+                        @Override
+                        void after(c.d param) {
+                            long v = (Long) param.d;
+                            param.a(v + fp.elapsedRealtimeDiff * 1000000L);
+                        }
+                    });
+                }
+            }
+        } catch (Throwable t) {
+            Bootstrap.log("envMock clock failed: " + t);
+        }
     }
 }

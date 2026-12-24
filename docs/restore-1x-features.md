@@ -39,7 +39,10 @@ hiddenapibypass / 现有 native 文件重定向 / 模块加载）上重写这些
   - 第三切片：native 系统属性伪装——`__system_property_get` hook（`ratel_set_fake_property`，
     JNI `nativeSetFakeProperty`），EnvMock 下发 ro.serialno / ro.boot.serialno / ro.build.serial；
     e2eVenv 增加 native serial 断言（测试 native 模块直接调 `__system_property_get`）。
-  - 待补：TimeFake、网络/文件特征等。
+  - 第四切片：`SystemClock.elapsedRealtime/elapsedRealtimeNanos` 每用户抖动（0~60s，对齐
+    1.x TimeFake 核心；e2eVenv 增加一致性断言）；热发刷新改为启动即拉取 + 每 10 分钟定时
+    （对齐 1.x HotModuleManager 定时器）。
+  - 待补：TimeFake 的文件 mtime/安装时间部分、网络/文件特征等。
 - [x] **P4 云端热发**：`project.yaml` `hotModule.url` → `ratel-config.json` hotModuleUrl；主进程
   异步拉取配置（沿用 1.x `{"status":0,"data":[{"fileHash","ossUrl","enable"}]}`），下载 +
   校验（含 xposed_init/native_init）落盘 `files/ratel/hot/modules/`，下次启动由 ModuleLoader

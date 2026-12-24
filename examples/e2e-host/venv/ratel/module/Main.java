@@ -50,6 +50,8 @@ public class Main extends RatelModule {
                 Log.i(TAG, "venv-after=[" + before + "<" + user + ">]");
                 Log.i(TAG, "venv-fp=" + fingerprint(activity));
                 Log.i(TAG, "venv-loc=" + location(activity));
+                Log.i(TAG, "venv-elapsed=" + android.os.SystemClock.elapsedRealtime()
+                        + "," + (android.os.SystemClock.elapsedRealtimeNanos() / 1000000L));
             }
         });
     }

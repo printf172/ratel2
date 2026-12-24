@@ -16,6 +16,7 @@
   - Java before-hook：TelephonyManager、Settings、Build.getSerial、SystemProperties、WifiInfo、
     LocationManager、MediaDrm、binder 代理层
   - native `__system_property_get` hook
+  - `SystemClock.elapsedRealtime/elapsedRealtimeNanos` 每用户抖动（TimeFake 核心）
   - 验证：`e2eVenv`（指纹已伪装/跨用户不同/同用户稳定/定位/native 属性）
 - **群控控制通道 + manager app**（P3）
   - 受管 app 注入 `content://<pkg>.ratel.control` provider（1.x AIDL 方法集）+ `com.ratel.managed` meta-data
@@ -23,6 +24,7 @@
   - 验证：`e2eCtl`、`e2eManager`
 - **云端热发**（P4）
   - `project.yaml` `hotModule.url` → 主进程异步拉取配置、下载校验落盘、下次启动加载
+  - 启动即拉取 + 每 10 分钟定时刷新
   - 验证：`e2eHot`（Gradle 内 HttpServer + 模拟器 10.0.2.2）
 - **Xposed / Rposed 兼容层**（P5，部分）
   - `de.robv.android.xposed.*` 最小 API + `com.virjar.ratel.api.rposed.*` 别名包

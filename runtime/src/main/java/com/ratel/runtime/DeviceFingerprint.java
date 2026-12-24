@@ -30,6 +30,7 @@ final class DeviceFingerprint {
     double latitude;
     double longitude;
     String mediaDrmDeviceId;
+    long elapsedRealtimeDiff;
 
     private DeviceFingerprint() {
     }
@@ -72,6 +73,7 @@ final class DeviceFingerprint {
         fp.latitude = parseDouble(p.getProperty("latitude"));
         fp.longitude = parseDouble(p.getProperty("longitude"));
         fp.mediaDrmDeviceId = p.getProperty("mediaDrmDeviceId");
+        fp.elapsedRealtimeDiff = parseLong(p.getProperty("elapsedRealtimeDiff"));
         if (fp.imei == null || fp.serial == null || fp.androidId == null) {
             return null;
         }
@@ -100,6 +102,7 @@ final class DeviceFingerprint {
             p.setProperty("latitude", String.valueOf(fp.latitude));
             p.setProperty("longitude", String.valueOf(fp.longitude));
             p.setProperty("mediaDrmDeviceId", fp.mediaDrmDeviceId);
+            p.setProperty("elapsedRealtimeDiff", String.valueOf(fp.elapsedRealtimeDiff));
             try (FileOutputStream out = new FileOutputStream(file)) {
                 p.store(out, "ratel device fingerprint");
             }
@@ -126,7 +129,17 @@ final class DeviceFingerprint {
         fp.latitude = 22.0 + r.nextDouble() * 10.0;
         fp.longitude = 108.0 + r.nextDouble() * 12.0;
         fp.mediaDrmDeviceId = hex(r, 64).toLowerCase();
+        // SystemClock.elapsedRealtime 抖动（0~60s），对齐 1.x TimeFake
+        fp.elapsedRealtimeDiff = r.nextInt(60000);
         return fp;
+    }
+
+    private static long parseLong(String s) {
+        try {
+            return s == null ? 0 : Long.parseLong(s);
+        } catch (Throwable t) {
+            return 0;
+        }
     }
 
     private static double parseDouble(String s) {

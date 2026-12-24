@@ -254,6 +254,14 @@ tasks.register("e2eVenv") {
         val loc1 = locOf(log)
         check(!loc1.contains("ERR:") && !loc1.contains("null")) { "step1 定位未伪装: $loc1" }
         println("[e2e-venv] PASS step1 定位已伪装: $loc1")
+        val em = Regex("venv-elapsed=(\\d+),(\\d+)").find(log)
+        check(em != null) { "step1 缺少 venv-elapsed 日志" }
+        val et1 = em.groupValues[1].toLong()
+        val en1 = em.groupValues[2].toLong()
+        check(et1 > 0 && en1 > 0 && Math.abs(et1 - en1) <= 2000) {
+            "step1 elapsedRealtime/elapsedRealtimeNanos 不一致: $et1 vs $en1"
+        }
+        println("[e2e-venv] PASS step1 elapsedRealtime 抖动生效: $et1 / $en1")
 
         // step2: 切到 user_1
         clearLogs()

@@ -87,7 +87,9 @@ final class HotModuleManager {
             return;
         }
         sRefreshStarted = true;
-        Thread t = new Thread(new Runnable() {
+        // 启动即刷新一次，之后每 10 分钟刷新（对齐 1.x HotModuleManager 定时器）
+        java.util.Timer timer = new java.util.Timer("ratel-hot-module", true);
+        timer.scheduleAtFixedRate(new java.util.TimerTask() {
             @Override
             public void run() {
                 try {
@@ -96,9 +98,7 @@ final class HotModuleManager {
                     Bootstrap.log("hotModule: refresh failed: " + t);
                 }
             }
-        }, "ratel-hot-module");
-        t.setDaemon(true);
-        t.start();
+        }, 0, 10 * 60 * 1000L);
     }
 
     static void refresh(String pkg, String url) {
