@@ -33,8 +33,12 @@ hiddenapibypass / 现有 native 文件重定向 / 模块加载）上重写这些
   - e2eVenv 断言：指纹已伪装、不同用户不同、同用户重启稳定。
   - 待补：native 属性 hook、binder 层（IPhoneSubInfo/ITelephony 代理）、LocationFake/TimeFake、
     SSID/BSSID、MediaDrm/网络/文件特征等。
+- [x] **P4 云端热发**：`project.yaml` `hotModule.url` → `ratel-config.json` hotModuleUrl；主进程
+  异步拉取配置（沿用 1.x `{"status":0,"data":[{"fileHash","ossUrl","enable"}]}`），下载 +
+  校验（含 xposed_init/native_init）落盘 `files/ratel/hot/modules/`，下次启动由 ModuleLoader
+  加载全部热发模块（与 embed/dev 并存）。验收：`e2eHot`（宿主内 HTTP 服务 + 模拟器 10.0.2.2）
+  全过。热发配置服务端需自建（旧 ratel.virjar.com 端点不在本仓库范围）。
 - [ ] **P3 manager app + 群控**
-- [ ] **P4 云端热发**
 - [ ] **P5 Rposed/Xposed 兼容层 + SuperAppium**
 
 ## 1. 旧版被砍功能清单（含出处）

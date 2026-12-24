@@ -1,6 +1,10 @@
 import java.util.concurrent.TimeUnit
 import java.util.zip.CRC32
 import java.util.zip.ZipFile
+import java.net.InetSocketAddress
+import java.util.concurrent.Executors
+import com.sun.net.httpserver.HttpHandler
+import com.sun.net.httpserver.HttpServer
 
 plugins {
     id("com.android.application")
@@ -275,5 +279,112 @@ tasks.register("e2eVenv") {
         check(fp5 == fp1) { "step5 同用户指纹应稳定: $fp1 vs $fp5" }
         println("[e2e-venv] PASS step5 default_0 指纹稳定")
         println("[e2e-venv] 全链通过 (device=$serial)")
+    }
+}
+
+/**
+ * 云端热发 e2e：宿主内起 HTTP 服务提供 config.json + module.apk（10.0.2.2 指向宿主 loopback），
+ * 第一次启动拉取落盘、第二次启动加载热发模块（embed 置空）。
+ */
+tasks.register("e2eHot") {
+    group = "ratel"
+    dependsOn(":toolchain:installDist", "assembleRelease")
+    outputs.upToDateWhen { false }
+
+    doLast {
+        var serial: String? = System.getenv("ANDROID_SERIAL")?.takeIf { it.isNotBlank() }
+        if (serial == null) {
+            serial = runCmd(adbPath, "devices", capture = true).lines()
+                .filter { it.endsWith("\tdevice") }
+                .firstOrNull()?.substringBefore("\t")
+        }
+        if (serial == null) {
+            println("[e2e-hot] 无已连接设备，跳过")
+            return@doLast
+        }
+        println("[e2e-hot] 目标设备: $serial")
+
+        val ratelBin = File(rootProject.projectDir, "toolchain/build/install/ratel/bin/ratel").absolutePath
+        val origin = File(project.buildDir, "outputs/apk/release/e2e-host-release.apk")
+        val ws = File(project.buildDir, "e2e-hot-ws")
+        ws.deleteRecursively()
+        runCmd(ratelBin, "init", origin.absolutePath, "-o", ws.absolutePath)
+
+        val server = HttpServer.create(InetSocketAddress("0.0.0.0", 0), 0)
+        val port = server.address.port
+        var moduleApkBytes: ByteArray? = null
+        val configJson = """{"status":0,"data":[{"fileHash":"hotmod1","ossUrl":"http://10.0.2.2:$port/module.apk","modulePkgName":"ratel.module","enable":true}]}"""
+        server.createContext("/config.json", HttpHandler { ex ->
+            val b = configJson.toByteArray(Charsets.UTF_8)
+            ex.sendResponseHeaders(200, b.size.toLong())
+            ex.responseBody.use { it.write(b) }
+        })
+        server.createContext("/module.apk", HttpHandler { ex ->
+            val b = moduleApkBytes ?: ByteArray(0)
+            ex.sendResponseHeaders(200, b.size.toLong())
+            ex.responseBody.use { it.write(b) }
+        })
+        server.executor = Executors.newCachedThreadPool()
+        server.start()
+
+        try {
+            val yaml = File(ws, "project.yaml")
+            var t = yaml.readText()
+            check(t.contains("embed: module/dist/module.apk")) { "project.yaml 缺少默认 embed:\n$t" }
+            t = t.replace("  embed: module/dist/module.apk", "  embed: null")
+            check(t.contains("hotModule:\n  url: ''")) { "project.yaml 缺少 hotModule.url 字段:\n$t" }
+            t = t.replace("hotModule:\n  url: ''",
+                "hotModule:\n  url: 'http://10.0.2.2:$port/config.json'")
+            yaml.writeText(t)
+
+            runCmd("./gradlew", "ratelBuild", "-q", dir = ws)
+            val moduleApk = File(ws, "module/dist/module.apk")
+            check(moduleApk.isFile) { "module.apk 未生成: $moduleApk" }
+            moduleApkBytes = moduleApk.readBytes()
+            val outApk = File(ws, "out").listFiles { f: File -> f.name.endsWith("-ratel.apk") }!!.first()
+
+            try {
+                runCmd(adbPath, "-s", serial, "uninstall", "com.ratel.e2ehost", capture = true)
+            } catch (e: Exception) {
+                println("[e2e-hot] uninstall 跳过")
+            }
+            runCmd(adbPath, "-s", serial, "install", outApk.absolutePath)
+
+            fun logs(): String = runCmd(adbPath, "-s", serial, "logcat", "-d", capture = true)
+            fun clearLogs() {
+                runCmd(adbPath, "-s", serial, "logcat", "-c", capture = true)
+            }
+            fun launch() {
+                runCmd(adbPath, "-s", serial, "shell", "am", "force-stop", "com.ratel.e2ehost",
+                    capture = true)
+                runCmd(adbPath, "-s", serial, "shell", "am", "start", "-n",
+                    "com.ratel.e2ehost/.MainActivity", capture = true)
+            }
+            fun expect(log: String, needle: String, what: String) {
+                val hit = log.contains(needle)
+                println("[e2e-hot] ${if (hit) "PASS" else "FAIL"} $what")
+                if (!hit) throw GradleException("[e2e-hot] 断言失败: $what（期望包含 $needle）")
+            }
+
+            // 第一次启动：拉取并下载（embed 为空，此时不加载模块）
+            clearLogs()
+            launch()
+            Thread.sleep(8000)
+            var log = logs()
+            expect(log, "hotModule: url=", "第一次启动读取热发配置")
+            expect(log, "hotModule: downloaded module.apk", "热发模块已下载")
+
+            // 第二次启动：加载热发模块
+            clearLogs()
+            launch()
+            Thread.sleep(7000)
+            log = logs()
+            expect(log, "hot module loaded: module.apk", "第二次启动加载热发模块")
+            expect(log, "module entry ok", "热发模块入口执行")
+            expect(log, "onResume -> ", "热发模块 hook 生效")
+            println("[e2e-hot] 全链通过 (device=$serial)")
+        } finally {
+            server.stop(0)
+        }
     }
 }

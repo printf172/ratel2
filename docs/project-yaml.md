@@ -29,6 +29,9 @@ crcBypass: false                  # apk 完整性校验对抗（origin apk 全�
 
 virtualEnvModel: DISABLE          # 虚拟环境/一机多号：DISABLE | START_UP | INSTALL | MULTI
 
+hotModule:
+  url: ""                         # 云端热发配置地址（http/https，空=关闭）
+
 runtime:
   version: none                   # 预留
 ```
@@ -88,3 +91,12 @@ MULTI 的运行时可切换用户见模块 API `com.ratel.plugin.VirtualEnv`
 （`currentUser() / availableUsers() / switchUser() / addUser() / removeUser()`）。
 运行时不接受 API 切换时可把状态文件 `state.properties` 的 `disableApiSwitch` 置 true
 （`/data/data/<pkg>/files/ratel/state.properties`）。
+
+### hotModule.url
+
+云端热发（1.x `HotModuleManager` 等价）：运行时在主进程启动时异步 GET 该地址，
+响应格式沿用 1.x：`{"status":0,"data":[{"fileHash":"...","ossUrl":"...","enable":true}]}`；
+逐个下载 `ossUrl`（apk 需含 `assets/xposed_init` 或 `assets/native_init`）到
+`/data/data/<pkg>/files/ratel/hot/modules/`，**下次启动**由模块加载器加载，与
+`modules.embed` / `modules.dev` 并存。`enable=false` 跳过；已存在同名文件不重复下载。
+需要宿主 app 有网络权限；服务端需自建。

@@ -196,6 +196,11 @@ public class ProjectLayout {
         config.put("crcBypass", false);
         // 虚拟环境 / 一机多号：DISABLE | START_UP | INSTALL | MULTI（默认关）
         config.put("virtualEnvModel", "DISABLE");
+
+        // 云端热发：配置地址（http/https）；空 = 关闭
+        Map<String, Object> hotModule = new LinkedHashMap<>();
+        hotModule.put("url", "");
+        config.put("hotModule", hotModule);
         return config;
     }
 }

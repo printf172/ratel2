@@ -41,7 +41,16 @@ final class ModuleLoader {
         if (Bootstrap.extractAsset(ownApkPath, MODULE_ASSET, moduleApk)) {
             embeddedLoaded = loadModule(moduleApk, packageName, processName, nativeHookEnabled) > 0;
         }
-        Bootstrap.log("module loaded (dev=" + devLoaded + ", embedded=" + embeddedLoaded + ")");
+        // 云端热发模块（1.x HotModule 等价）：上次/本次拉取落盘的 apk 全部加载
+        boolean hotLoaded = false;
+        for (File hot : HotModuleManager.localModules(packageName)) {
+            if (loadModule(hot, packageName, processName, nativeHookEnabled) > 0) {
+                hotLoaded = true;
+                Bootstrap.log("hot module loaded: " + hot.getName());
+            }
+        }
+        Bootstrap.log("module loaded (dev=" + devLoaded + ", embedded=" + embeddedLoaded
+                + ", hot=" + hotLoaded + ")");
     }
 
     /**

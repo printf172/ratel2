@@ -159,6 +159,14 @@ START_UP 每次启动重新生成）。
 
 ### Split APK（集合保持，禁合并）
 
+### 云端热发（hotModule.url）
+
+`project.yaml` 的 `hotModule.url` 下发到 `ratel-config.json` 的 `hotModuleUrl`。主进程启动时
+异步 GET 配置（格式沿用 1.x：`{"status":0,"data":[{"fileHash","ossUrl","enable"}]}`），
+下载并校验（`assets/xposed_init` 或 `assets/native_init`）到
+`files/ratel/hot/modules/`；**下一次启动**由 ModuleLoader 加载，与 embed/dev 并存。
+e2e：`./gradlew :examples:e2e-host:e2eHot`（Gradle 内起 HttpServer，模拟器经 10.0.2.2 访问）。
+
 不做 arsc/dex/manifest 合并（bug 海）。只手术 base，其余 split 原样重签
 （install-multiple 要求全集合同签名），`ratel install` 一键安装。init 输入支持
 单 apk / split 目录 / .xapk / .apks（bundletool）。DFM（feature split）因
@@ -198,6 +206,7 @@ init 生成标准 gradle 工程，全部产物走 AGP 标准链路（禁手写 d
 ./gradlew :toolchain:installDist            # 工具链发布布局 + dist 资源自检（CI 同款）
 ./gradlew :examples:e2e-host:e2e            # 全链回归（需设备，ANDROID_SERIAL 可选）
 ./gradlew :examples:e2e-host:e2eVenv        # 一机多号全链（MULTI 切换/隔离，需设备）
+./gradlew :examples:e2e-host:e2eHot         # 云端热发全链（本地 HttpServer，需设备）
 ```
 
 - 环境：JDK 17+ / android-37 / NDK 30.0.16248370 / CMake 3.31.6。runtime 为 AGP

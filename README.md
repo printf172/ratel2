@@ -235,6 +235,7 @@ ratel 2.0 是 [ratel（平头哥）](https://github.com/virjarRatel/ratel-core) 
 > **restore-1x 分支**：按 [docs/restore-1x-features.md](docs/restore-1x-features.md) 分阶段
 > 恢复上述被砍能力。一机多号已恢复：`project.yaml` 设 `virtualEnvModel: MULTI`，
 > 数据按用户隔离、`./gradlew ratelBuild` 出包即可用（模块 API `com.ratel.plugin.VirtualEnv`）。
+> 云端热发已恢复：`hotModule.url` 指向自建配置服务，启动时拉取并下载模块，下次启动加载。
 
 ## 使用边界
 

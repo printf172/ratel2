@@ -95,8 +95,9 @@ public final class Bootstrap {
 
         // 虚拟环境 / 一机多号（ratel 1.x 能力）：MULTI 时在此安装 libc 目录重定向。
         // 必须早于模块加载与宿主业务代码（ctx 缓存/文件目录读取）。
+        RuntimeConfig cfg = null;
         try {
-            RuntimeConfig cfg = RuntimeConfig.read(apkPath);
+            cfg = RuntimeConfig.read(apkPath);
             VirtualEnvRuntime.init(pkg, cfg, processName());
         } catch (Throwable t) {
             log("virtualEnv init failed: " + t);
@@ -108,6 +109,14 @@ public final class Bootstrap {
             } catch (Throwable t) {
                 log("envMock init failed: " + t);
             }
+        }
+        // 云端热发：主进程异步拉取得并落盘，下次启动由 ModuleLoader 加载
+        try {
+            if (cfg != null) {
+                HotModuleManager.init(pkg, cfg, processName());
+            }
+        } catch (Throwable t) {
+            log("hotModule init failed: " + t);
         }
 
         // crcBypass：app 自校验读 base.apk → fd 重定向到原始字节。
