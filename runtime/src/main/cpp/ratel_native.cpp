@@ -13,6 +13,7 @@
 #include <sys/stat.h>
 #include <sys/statfs.h>
 #include <sys/statvfs.h>
+#include <sys/syscall.h>
 #include <unistd.h>
 #include <utility>
 
@@ -565,6 +566,191 @@ int ratel_set_fake_property(const char *name, const char *value) {
     return 0;
 }
 
+// ---- libc syscall() 包装转发：native 代码用 syscall(SYS_openat, ...) 直调也走路径重定向 ----
+// 覆盖：通过 libc syscall() 包装的路径类系统调用。内联汇编 svc 指令不经过 libc 符号，
+// 需要 seccomp/内核层拦截（未做，记录在 docs）。
+static long (*orig_syscall_fn)(long, ...);
+
+static long my_syscall(long number, ...) {
+    va_list ap;
+    va_start(ap, number);
+    unsigned long a0 = va_arg(ap, unsigned long);
+    unsigned long a1 = va_arg(ap, unsigned long);
+    unsigned long a2 = va_arg(ap, unsigned long);
+    unsigned long a3 = va_arg(ap, unsigned long);
+    unsigned long a4 = va_arg(ap, unsigned long);
+    unsigned long a5 = va_arg(ap, unsigned long);
+    va_end(ap);
+    if (!orig_syscall_fn) return -1;
+    std::string b0, b1;
+    const char *p;
+    const char *m;
+#ifdef __NR_open
+    if (number == __NR_open) {
+        p = (const char *) a0;
+        m = mapped(p, &b0);
+        if (m != p) a0 = (unsigned long) m;
+    }
+#endif
+#ifdef __NR_openat
+    if (number == __NR_openat) {
+        p = (const char *) a1;
+        m = mapped(p, &b0);
+        if (m != p) a1 = (unsigned long) m;
+    }
+#endif
+#ifdef __NR_stat
+    if (number == __NR_stat || number == __NR_lstat) {
+        p = (const char *) a0;
+        m = mapped(p, &b0);
+        if (m != p) a0 = (unsigned long) m;
+    }
+#endif
+#ifdef __NR_newfstatat
+    if (number == __NR_newfstatat) {
+        p = (const char *) a1;
+        m = mapped(p, &b0);
+        if (m != p) a1 = (unsigned long) m;
+    }
+#endif
+#ifdef __NR_fstatat
+    if (number == __NR_fstatat) {
+        p = (const char *) a1;
+        m = mapped(p, &b0);
+        if (m != p) a1 = (unsigned long) m;
+    }
+#endif
+#ifdef __NR_statx
+    if (number == __NR_statx) {
+        p = (const char *) a1;
+        m = mapped(p, &b0);
+        if (m != p) a1 = (unsigned long) m;
+    }
+#endif
+#ifdef __NR_access
+    if (number == __NR_access) {
+        p = (const char *) a0;
+        m = mapped(p, &b0);
+        if (m != p) a0 = (unsigned long) m;
+    }
+#endif
+#ifdef __NR_faccessat
+    if (number == __NR_faccessat) {
+        p = (const char *) a1;
+        m = mapped(p, &b0);
+        if (m != p) a1 = (unsigned long) m;
+    }
+#endif
+#ifdef __NR_faccessat2
+    if (number == __NR_faccessat2) {
+        p = (const char *) a1;
+        m = mapped(p, &b0);
+        if (m != p) a1 = (unsigned long) m;
+    }
+#endif
+#ifdef __NR_readlink
+    if (number == __NR_readlink) {
+        p = (const char *) a0;
+        m = mapped(p, &b0);
+        if (m != p) a0 = (unsigned long) m;
+    }
+#endif
+#ifdef __NR_readlinkat
+    if (number == __NR_readlinkat) {
+        p = (const char *) a1;
+        m = mapped(p, &b0);
+        if (m != p) a1 = (unsigned long) m;
+    }
+#endif
+#ifdef __NR_mkdir
+    if (number == __NR_mkdir) {
+        p = (const char *) a0;
+        m = mapped(p, &b0);
+        if (m != p) a0 = (unsigned long) m;
+    }
+#endif
+#ifdef __NR_mkdirat
+    if (number == __NR_mkdirat) {
+        p = (const char *) a1;
+        m = mapped(p, &b0);
+        if (m != p) a1 = (unsigned long) m;
+    }
+#endif
+#ifdef __NR_rmdir
+    if (number == __NR_rmdir) {
+        p = (const char *) a0;
+        m = mapped(p, &b0);
+        if (m != p) a0 = (unsigned long) m;
+    }
+#endif
+#ifdef __NR_unlink
+    if (number == __NR_unlink) {
+        p = (const char *) a0;
+        m = mapped(p, &b0);
+        if (m != p) a0 = (unsigned long) m;
+    }
+#endif
+#ifdef __NR_unlinkat
+    if (number == __NR_unlinkat) {
+        p = (const char *) a1;
+        m = mapped(p, &b0);
+        if (m != p) a1 = (unsigned long) m;
+    }
+#endif
+#ifdef __NR_rename
+    if (number == __NR_rename) {
+        p = (const char *) a0;
+        m = mapped(p, &b0);
+        if (m != p) a0 = (unsigned long) m;
+        p = (const char *) a1;
+        m = mapped(p, &b1);
+        if (m != p) a1 = (unsigned long) m;
+    }
+#endif
+#ifdef __NR_renameat
+    if (number == __NR_renameat) {
+        p = (const char *) a1;
+        m = mapped(p, &b0);
+        if (m != p) a1 = (unsigned long) m;
+        p = (const char *) a3;
+        m = mapped(p, &b1);
+        if (m != p) a3 = (unsigned long) m;
+    }
+#endif
+#ifdef __NR_renameat2
+    if (number == __NR_renameat2) {
+        p = (const char *) a1;
+        m = mapped(p, &b0);
+        if (m != p) a1 = (unsigned long) m;
+        p = (const char *) a3;
+        m = mapped(p, &b1);
+        if (m != p) a3 = (unsigned long) m;
+    }
+#endif
+#ifdef __NR_truncate
+    if (number == __NR_truncate) {
+        p = (const char *) a0;
+        m = mapped(p, &b0);
+        if (m != p) a0 = (unsigned long) m;
+    }
+#endif
+#ifdef __NR_chmod
+    if (number == __NR_chmod) {
+        p = (const char *) a0;
+        m = mapped(p, &b0);
+        if (m != p) a0 = (unsigned long) m;
+    }
+#endif
+#ifdef __NR_fchmodat
+    if (number == __NR_fchmodat) {
+        p = (const char *) a1;
+        m = mapped(p, &b0);
+        if (m != p) a1 = (unsigned long) m;
+    }
+#endif
+    return orig_syscall_fn(number, a0, a1, a2, a3, a4, a5);
+}
+
 static bool g_fs_hooks_installed = false;
 
 /** 惰性安装 libc 文件 API hook（重定向规则第一次注册时）。 */
@@ -590,6 +776,7 @@ static void ensure_fs_hooks() {
     n += hook_symbol("unlink", (void *) my_unlink, (void **) &orig_unlink);
     n += hook_symbol("unlinkat", (void *) my_unlinkat, (void **) &orig_unlinkat);
     n += hook_symbol("remove", (void *) my_remove, (void **) &orig_remove);
+    n += hook_symbol("syscall", (void *) my_syscall, (void **) &orig_syscall_fn);
     n += hook_symbol("rename", (void *) my_rename, (void **) &orig_rename);
     n += hook_symbol("renameat", (void *) my_renameat, (void **) &orig_renameat);
     n += hook_symbol("renameat2", (void *) my_renameat2, (void **) &orig_renameat2);

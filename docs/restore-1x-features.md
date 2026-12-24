@@ -104,6 +104,16 @@ hiddenapibypass / 现有 native 文件重定向 / 模块加载）上重写这些
     - 未采用（评估后放弃）：`Build.VERSION.SDK_INT` 改写（会改变 app/框架分支行为，风险高）、
       WebView JS 注入（navigator/GPU/screen）、Locale/时区、Sensor/Battery/Camera/InputDevice/
       Display 尺寸、AppSetID、eUICC、Account 列表、`/proc` 文件伪装
+  - 第十一切片（native 高级 hook）：
+    - libc `syscall()` 包装 hook：native 代码直接 `syscall(SYS_openat/stat/access/readlink/mkdir/
+      unlink/rename/statx… )` 也经同一路径重定向（覆盖 native SDK 绕过 open/stat 等 libc 包装的直调）；
+      e2eVenv 的 nativemodule 用 `syscall(openat)` 写 `/sdcard` 文件、Java 读回，并断言跨用户隔离
+      与一键新机重置。
+    - 原生模块 API（已有）：`ratel_module_init(api)` 提供 Dobby inline `hook/unhook`、
+      `resolve(lib, symbol)`、`watch_library(name, cb)` —— 可对 app 的 native .so（例如风控 SDK
+      的 so）任意符号下 hook，或 dlopen 时回调后再 hook。
+    - 限制：内联汇编 `svc` 直连内核不经过 libc 符号，当前不拦截（需要 seccomp 用户通知
+      supervisor 或 ptrace，未做）；其它进程的系统调用不在进程内 hook 范围。
   - 待补：无（P2 所列项已覆盖）。
 - [x] **P4 云端热发**：`project.yaml` `hotModule.url` → `ratel-config.json` hotModuleUrl；主进程
   异步拉取配置（沿用 1.x `{"status":0,"data":[{"fileHash","ossUrl","enable"}]}`），下载 +

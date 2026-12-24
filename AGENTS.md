@@ -173,6 +173,9 @@ SIM 订阅与基站 cid/lac、ILocationManager binder 定位、IPv6 末 3 字节
 USER/HOST/RADIO/IS_DEBUGGABLE/IS_EMULATOR/IS_USER、SystemProperties getInt/getBoolean/
 getLong 与 baseband、运营商画像、蓝牙 MAC/名称、NetworkInterface.getHardwareAddress、
 WifiManager.getScanResults 清空、安装来源伪装 Play 商店、StatFs Java 偏移（API 37 兜底）。
+native 高级 hook：libc `syscall()` 包装也走路径重定向（native 用 syscall(2) 直调覆盖）；模块原 API
+`ratel_module_init(api)` 有 Dobby `hook/unhook/resolve/watch_library` 可 hook app 自己的 so。内联
+`svc` 直连内核不拦截（需 seccomp/ptrace，未做）。
 
 ### 云端热发（hotModule.url）
 

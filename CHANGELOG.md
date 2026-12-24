@@ -44,6 +44,8 @@
     WifiManager.getScanResults 清空（before 短路）、安装来源伪装 Play 商店（仅本 app）
   - StatFs Java 方法偏移（Android 17+ StructStatVfs 反射写失效的兜底）
   - e2eVenv 增断言（API 33 模拟器全套通过，含 e2eInstall/e2eVenv）
+  - native 高级 hook：libc `syscall()` 包装转发（native 直调 syscall(2) 的路径类调用也走重定向）；
+    e2eVenv nativemodule 用 syscall(openat) 写 /sdcard 并做跨用户/一键新机断言
   - 已知问题：API 37 预览模拟器上 File.delete(目录) 在 libc rmdir 处 SIGILL（fs hook 相关），
     resetEnv/START_UP/INSTALL 的目录清理在该镜像崩溃，待查（API 33/真机 API 31 正常）
 - **真机验证**：Android 12（API 31，Xiaomi 22041216C，root）9 个 e2e 通过；其中 e2eManager

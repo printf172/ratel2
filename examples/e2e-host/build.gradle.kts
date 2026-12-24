@@ -334,6 +334,7 @@ tasks.register("e2eVenv") {
         println("[e2e-venv] PASS step1 boot_id 已伪装: $b1")
         expect(log, "venv-sdcard-before=[]", "step1 SdcardFake 首次为空")
         expect(log, "venv-sdcard-after=[<default_0>]", "step1 SdcardFake 写入")
+        expect(log, "venv-vsys=[N]", "step1 native syscall() 路径重定向（/sdcard 写入）")
         val mem1 = memOf(log)
         check(mem1.isNotEmpty() && mem1.toLong() > 0) { "step1 内存总量异常: $mem1" }
         val blk1 = blkOf(log)
@@ -392,6 +393,7 @@ tasks.register("e2eVenv") {
         println("[e2e-venv] PASS step3 user_1 boot_id 与 default_0 不同")
         expect(log, "venv-sdcard-before=[]", "step3 user_1 看不到 default_0 sdcard 数据")
         expect(log, "venv-sdcard-after=[<user_1>]", "step3 user_1 sdcard 写入")
+        expect(log, "venv-vsys=[N]", "step3 native syscall 重定向按用户隔离")
         check(memOf(log) != mem1) { "step3 不同用户内存总量应不同" }
         check(blkOf(log) != blk1) { "step3 不同用户 statvfs 块数应不同" }
         println("[e2e-venv] PASS step3 SizeFake 跨用户不同")
@@ -430,6 +432,9 @@ tasks.register("e2eVenv") {
         check(b5 == b1) { "step5 同用户 boot_id 应稳定: $b1 vs $b5" }
         println("[e2e-venv] PASS step5 default_0 boot_id 稳定")
         expect(log, "venv-sdcard-before=[<default_0>]", "step5 default_0 sdcard 数据保留")
+        val vsys5 = Regex("venv-vsys=\\[(N+)\\]").find(log)?.groupValues?.get(1) ?: ""
+        check(vsys5.length >= 3) { "step5 native syscall 重定向文件应保留历史（至少 3 个 N）: [$vsys5]" }
+        println("[e2e-venv] PASS step5 native syscall 重定向同用户可见既有文件: ${vsys5.length} 个 N")
         check(memOf(log) == mem1) { "step5 同用户内存总量应稳定" }
         check(blkOf(log) == blk1) { "step5 同用户 statvfs 块数应稳定" }
         println("[e2e-venv] PASS step5 SizeFake 同用户稳定")
@@ -455,6 +460,7 @@ tasks.register("e2eVenv") {
         log = waitFor("venv-bootid=")
         expect(log, "venv-user=default_0", "step6 一键新机后用户不变")
         expect(log, "venv-before=[]", "step6 一键新机后数据清空")
+        expect(log, "venv-vsys=[N]", "step6 一键新机后 native syscall 文件重置")
         val fp6 = fpOf(log)
         check(fp6.isNotEmpty() && fp6 != fp1) { "step6 一键新机后指纹应重置: $fp1 vs $fp6" }
         println("[e2e-venv] PASS step6 一键新机：数据清空 + 指纹重置")

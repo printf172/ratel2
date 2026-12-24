@@ -71,6 +71,7 @@ public class Main extends RatelModule {
                         activity.getContentResolver(), "advertising_id")
                         + "|" + android.provider.Settings.Secure.getString(
                         activity.getContentResolver(), "oaid"));
+                Log.i(TAG, "venv-vsys=[" + read(new File("/sdcard/ratel-venv-syscall.txt")) + "]");
                 Log.i(TAG, "venv-buildprop=" + buildPropLine("ro.product.model")
                         + "|" + buildPropLine("ro.build.fingerprint"));
                 Log.i(TAG, "venv-carrier=" + carrier(activity));
