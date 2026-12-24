@@ -207,3 +207,35 @@ hiddenapibypass / 现有 native 文件重定向 / 模块加载）上重写这些
 3. 单模块模型 → 多模块/热发 的架构变更会触及 toolchain 与 runtime 的加载链。
 4. 旧版有 licence/证书体系，ratel2 无；是否需要恢复需确认。
 5. 微信/大型 app 的场景需要真机矩阵验证，耗时。
+
+## 8. 收尾现状（restore-1x 分支）
+
+### 已恢复并验证
+
+| 领域 | 能力 | 验证 |
+|---|---|---|
+| 一机多号 | virtualEnvModel + libc 目录重定向 + MultiUser 隔离/切换/API | e2eVenv |
+| envmock | 指纹（IMEI/MEID/IMSI/ICCID/手机号/serial/android_id/MAC/SSID/BSSID）、
+  TelephonyManager/Settings/Build/SystemProperties/WifiInfo/LocationManager/MediaDrm/binder 代理层、
+  native `__system_property_get`、时钟抖动、安装时间、apk/lib mtime | e2eVenv |
+| 群控 | `<pkg>.ratel.control` provider（1.x AIDL 方法集）、manager app 扫描/操作、
+  TaskScheduler 定时任务、无障碍服务 | e2eCtl / e2eManager |
+| 云端热发 | hotModule.url → 拉取/下载/校验/落盘/下次启动加载 + 定时刷新 | e2eHot |
+| 兼容层 | `de.robv.android.xposed.*`、`com.virjar.ratel.api.rposed.*`、
+  invokeOriginalMethod | e2eXposed / e2eRposed |
+
+### 已知未恢复（设计决策 / 现实限制）
+
+- **P2 网络/文件特征**（VPN 隐藏、SdcardFake、LinuxFileFake 的 /proc 等）：依赖 1.x 的
+  VirtualApp 式全量钩子与旧 ROM 行为，收益低、易碎，未恢复。
+- **P3 manager 证书管理**：ratel2 的签名体系是构建期 toolchain 提取原始证书，没有 1.x 那种
+  设备端 fake signature 管理，未恢复。
+- **P3 守护（AppWatchDogService/daemon）**：Android 10+ 无 root 无法可靠观察其他进程
+  （`getRunningAppProcesses` 仅本进程、/proc 受 SELinux 限制），1.x 依赖的 AndroidProcesses
+  在新系统已失效，未恢复。
+- **P5 构造器 hook**：ratel2 hook API 仅 `Method`；LSPlant 虽支持构造器但未纳入 api，
+  `XposedBridge.hookMethod(Constructor)` 当前抛异常、`hookAllConstructors` 打日志返回空。
+- **P5 SuperAppium**：150 个类（UI XPath 引擎，可选扩展），依赖旧 commons-lang3/inspect 工具类，
+  未移植。
+
+> 验证矩阵：API 37 模拟器全套 e2e 通过；API 33 模拟器全套 e2e 通过。

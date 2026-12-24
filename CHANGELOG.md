@@ -38,5 +38,5 @@
   - 验证：`e2eXposed`、`e2eRposed`
 - **验证矩阵**：API 37 模拟器全套 e2e 通过；API 33 模拟器全套 e2e 通过
   （e2e / e2eVenv / e2eHot / e2eCtl / e2eXposed / e2eRposed / e2eManager）
-- **待补**：TimeFake、网络/文件特征；manager 证书管理/定时任务/无障碍/守护；
-  SuperAppium、构造器 hook、invokeOriginalMethod。
+- **已知未恢复**（详见 docs/restore-1x-features.md §8）：网络/文件特征（VPN 隐藏、SdcardFake、
+  /proc 等）；manager 证书管理、守护（Android 10+ 无 root 不可行）；SuperAppium、构造器 hook。
