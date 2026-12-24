@@ -8,6 +8,7 @@ import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.text.InputType;
 import android.util.Log;
 import android.widget.ArrayAdapter;
@@ -73,7 +74,9 @@ public class MainActivity extends Activity {
             }
             if (isManaged(ai)) {
                 apps.add(ai);
-                labels.add(ai.loadLabel(pm) + "\n" + ai.packageName);
+                boolean watched = ManagerControlProvider.watched(this).contains(ai.packageName);
+                labels.add(ai.loadLabel(pm) + "\n" + ai.packageName
+                        + (watched ? "  [守护中]" : ""));
             }
         }
         Log.i(TAG, "managed apps: " + apps.size());
@@ -88,8 +91,12 @@ public class MainActivity extends Activity {
     }
 
     private void showActions(ApplicationInfo ai) {
-        String[] items = {"查看状态", "切换用户", "添加用户", "删除用户", "切换环境模型", "杀死进程",
-                "设置假签名", "清除假签名"};
+        boolean watched = ManagerControlProvider.watched(this).contains(ai.packageName);
+        String[] items = {"查看状态", "切换用户", "添加用户", "删除用户", "切换环境模型",
+                "设置假签名（base64 DER）", "清除假签名",
+                watched ? "关闭守护（当前守护中）" : "开启守护",
+                "热发开关（开/关）", "定时任务…", "取消定时任务",
+                "无障碍服务设置", "杀死进程"};
         new AlertDialog.Builder(this)
                 .setTitle(ai.loadLabel(getPackageManager()) + " (" + ai.packageName + ")")
                 .setItems(items, (d, which) -> {
@@ -110,20 +117,67 @@ public class MainActivity extends Activity {
                             chooseModel(ai);
                             break;
                         case 5:
-                            callAsync(ai, "killMe", null);
-                            break;
-                        case 6:
                             promptText(ai, "设置假签名（base64 编码的证书 DER）", "base64", "",
                                     "setSignatureOverride");
                             break;
-                        case 7:
+                        case 6:
                             callAsync(ai, "clearSignatureOverride", null);
+                            break;
+                        case 7:
+                            toggleWatch(ai, watched);
+                            break;
+                        case 8:
+                            toggleHot(ai);
+                            break;
+                        case 9:
+                            promptText(ai, "定时任务（action=switchEnv,arg=user_1,delayMs=5000）",
+                                    "spec", "action=switchEnv,arg=user_1,delayMs=5000",
+                                    "scheduleTask");
+                            break;
+                        case 10:
+                            callAsync(ai, "cancelScheduledTasks", null);
+                            break;
+                        case 11:
+                            startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+                            break;
+                        case 12:
+                            callAsync(ai, "killMe", null);
                             break;
                         default:
                             break;
                     }
                 })
                 .show();
+    }
+
+    /** 守护集合（manager 自己的 provider）：watch/unwatch 落 SharedPreferences，WatchDogService 每 5s ping。 */
+    private void toggleWatch(ApplicationInfo ai, boolean watched) {
+        try {
+            Bundle res = getContentResolver().call(
+                    Uri.parse("content://com.ratel.manager.control"),
+                    watched ? "unwatch" : "watch", ai.packageName, null);
+            String r = res == null ? "null" : String.valueOf(res.getString("result"));
+            Log.i(TAG, "watch " + ai.packageName + " watched=" + !watched + " -> " + r);
+            Toast.makeText(this, (watched ? "关闭守护" : "开启守护") + ": " + r, Toast.LENGTH_SHORT).show();
+            reload();
+        } catch (Throwable t) {
+            Toast.makeText(this, "watch 失败: " + t, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    /** 热发开关：读当前状态再取反。 */
+    private void toggleHot(ApplicationInfo ai) {
+        new Thread(() -> {
+            String cur = call(ai, "getHotmoduleStatus", null);
+            boolean enabled = "true".equalsIgnoreCase(cur);
+            String r = call(ai, "updateHotmoduleStatus", enabled ? "false" : "true");
+            Log.i(TAG, "hot " + ai.packageName + " " + cur + " -> " + r);
+            runOnUiThread(() -> new AlertDialog.Builder(this)
+                    .setTitle("热发开关")
+                    .setMessage("当前=" + cur + "\n切换结果=" + r)
+                    .setPositiveButton("关闭", null)
+                    .show());
+        }, "ratel-manager-hot").start();
     }
 
     private void promptText(ApplicationInfo ai, String title, String hint, String def, String method) {

@@ -15,6 +15,8 @@
   - `e2eManager` 守护测试改 `killMe` 自杀 + pidof 轮询（真机/ROM 差异）
   - `installApk` 回退 root（`su -c 'pm install -r'`）；watchdog 增加 `startActivity` 回退
     （MIUI 拦截跨应用 provider 唤醒时仍可拉起）
+- **manager UI 可点击化**：列表标注 `[守护中]`；操作对话框补齐 设置/清除假签名、
+  开启/关闭守护、热发开关、定时任务、取消定时任务、无障碍服务设置
 - **真机验证**：Android 12（API 31，Xiaomi 22041216C，root）9 个 e2e 通过；其中 e2eManager
   的守护拉起因 MIUI 拦截跨应用唤醒（设备锁屏/未授「关联启动」）明确标 SKIP，其余断言通过
 - **文档**：`docs/restore-1x-features.md` P2/P3/P5 标记 `[x]`；`docs/project-yaml.md` INSTALL 语义；
