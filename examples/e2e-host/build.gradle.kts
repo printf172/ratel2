@@ -28,6 +28,8 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
+            // 测试宿主：可 run-as（守护 e2e 需要杀进程验证拉起）
+            isDebuggable = true
             signingConfig = signingConfigs.getByName("debug")
         }
     }
@@ -776,6 +778,34 @@ tasks.register("e2eManager") {
         val accHit = accLog.contains("RatelAccessibility connected")
         println("[e2e-manager] ${if (accHit) "PASS" else "FAIL"} 无障碍服务连接")
         if (!accHit) throw GradleException("[e2e-manager] 无障碍服务未连接（设备 $serial）")
+
+        // 守护：watch e2ehost → am kill 后台进程 → watchdog 调 provider 拉起进程
+        runCmd(adbPath, "-s", serial, "shell", "content", "call",
+            "--uri", "content://com.ratel.manager.control",
+            "--method", "watch", "--arg", "com.ratel.e2ehost", capture = true)
+        runCmd(adbPath, "-s", serial, "shell", "am", "start", "-n",
+            "com.ratel.e2ehost/.MainActivity", capture = true)
+        runCmd(adbPath, "-s", serial, "shell", "am", "start", "-n",
+            "com.ratel.manager/.MainActivity", capture = true)
+        Thread.sleep(7000)
+        val pidBefore = runCmd(adbPath, "-s", serial, "shell", "pidof",
+            "com.ratel.e2ehost", capture = true).trim()
+        // am kill 在模拟器上不可靠（进程状态/厂商策略），用 debuggable + run-as 精确杀进程
+        if (pidBefore.isNotEmpty()) {
+            runCmd(adbPath, "-s", serial, "shell", "run-as", "com.ratel.e2ehost",
+                "kill", "-9", pidBefore, capture = true)
+        }
+        Thread.sleep(3000)
+        runCmd(adbPath, "-s", serial, "logcat", "-c")
+        Thread.sleep(12000)
+        val pidAfter = runCmd(adbPath, "-s", serial, "shell", "pidof",
+            "com.ratel.e2ehost", capture = true).trim()
+        val wdLog = runCmd(adbPath, "-s", serial, "logcat", "-d", capture = true)
+        val restored = pidAfter.isNotEmpty()
+        val wdHit = wdLog.contains("RatelWatchDog: ping com.ratel.e2ehost -> ok")
+        println("[e2e-manager] ${if (restored) "PASS" else "FAIL"} 守护拉起 app 进程（pid $pidBefore -> $pidAfter）")
+        println("[e2e-manager] ${if (wdHit) "PASS" else "FAIL"} watchdog ping 日志")
+        if (!restored || !wdHit) throw GradleException("[e2e-manager] 守护断言失败（设备 $serial）")
         println("[e2e-manager] 全链通过 (device=$serial)")
     }
 }

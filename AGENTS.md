@@ -190,6 +190,11 @@ switchEnvModel/killMe/executeCmd；执行前先移除任务，避免杀进程后
 无障碍服务：`examples/manager` 的 `RatelAccessibilityService`（手势/全局返回，群控自动化入口）。
 e2eManager 经 adb 启用无障碍后断言连接日志。
 
+守护：`examples/manager` 的 `WatchDogService` + `ManagerControlProvider`
+（`content://com.ratel.manager.control` watch/unwatch/getWatched）。只对 watched 集合里的
+受管 app 每 5s 调其控制 provider `getClientInfo`——进程被 kill 后该 IPC 会触发系统重新拉起
+进程（不依赖 Android 10+ 已失效的 /proc 进程枚举）。e2e：e2eManager。
+
 ### Xposed 兼容层（de.robv.android.xposed.*）
 
 plugin-base 源码树带 Xposed API 最小兼容（随模块工程源码编译）：IXposedHookLoadPackage /

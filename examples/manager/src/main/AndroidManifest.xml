@@ -20,5 +20,12 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/accessibility_service_config" />
         </service>
+        <service
+            android:name=".WatchDogService"
+            android:exported="false" />
+        <provider
+            android:name=".ManagerControlProvider"
+            android:authorities="com.ratel.manager.control"
+            android:exported="true" />
     </application>
 </manifest>

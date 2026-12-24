@@ -29,6 +29,8 @@
     switchEnvModel/killMe/executeCmd）
   - 无障碍服务：`RatelAccessibilityService`（手势/全局动作，群控自动化入口）
   - 证书信息只读展示：`getStatus` 增 originCertCount / originCertSha256，manager 对话框展示
+  - 守护：`WatchDogService` + `ManagerControlProvider`（watch/unwatch/getWatched），
+    对 watched app 定时 ping 控制 provider 保持/拉起进程
   - 验证：`e2eCtl`、`e2eManager`
 - **云端热发**（P4）
   - `project.yaml` `hotModule.url` → 主进程异步拉取配置、下载校验落盘、下次启动加载

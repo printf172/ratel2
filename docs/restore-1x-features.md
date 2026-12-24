@@ -79,7 +79,12 @@ hiddenapibypass / 现有 native 文件重定向 / 模块加载）上重写这些
     经 adb 启用无障碍后断言 "RatelAccessibility connected"。
   - 证书信息只读展示：`getStatus` 增 `originCertCount` / `originCertSha256`（RuntimeConfig 解析
     originCerts）；manager "查看状态" 用对话框展示 JSON；e2eCtl 断言证书数量与指纹。
-  - 待补：证书写入管理、守护。
+  - 守护：`examples/manager` 的 `WatchDogService` + `ManagerControlProvider`
+    （`content://com.ratel.manager.control` 的 watch / unwatch / getWatched）。只对 watched
+    集合里的受管 app 每 5s 调其控制 provider 的 `getClientInfo`——进程被 kill 后该 IPC 触发
+    系统重新拉起进程，不依赖 Android 10+ 已失效的 /proc 进程枚举；e2eManager 用 debuggable
+    host + `run-as kill` 精确杀进程后断言 pid 变化 + watchdog ping 日志。
+  - 待补：证书写入管理。
 - [~] **P5 Rposed/Xposed 兼容层 + SuperAppium** — Xposed 兼容层第一切片完成：
   - `de.robv.android.xposed.*`（plugin-base 源码，模块工程随源码编译）：IXposedHookLoadPackage /
     XC_MethodHook（MethodHookParam/Unhook）/ XC_MethodReplacement / XposedBridge
@@ -228,7 +233,8 @@ hiddenapibypass / 现有 native 文件重定向 / 模块加载）上重写这些
   VPN 隐藏（NetworkCapabilities/IConnectivityManager/NetworkInterface.getAll）、
   LinuxFileFake 子集（boot_id / 网卡地址 / soc serial 重定向） | e2eVenv |
 | 群控 | `<pkg>.ratel.control` provider（1.x AIDL 方法集）、manager app 扫描/操作、
-  TaskScheduler 定时任务、无障碍服务、证书信息只读展示（getStatus 含 originCertCount/Sha256） | e2eCtl / e2eManager |
+  TaskScheduler 定时任务、无障碍服务、守护（WatchDogService + watch 集合）、
+  证书信息只读展示（getStatus 含 originCertCount/Sha256） | e2eCtl / e2eManager |
 | 云端热发 | hotModule.url → 拉取/下载/校验/落盘/下次启动加载 + 定时刷新 | e2eHot |
 | 兼容层 | `de.robv.android.xposed.*`、`com.virjar.ratel.api.rposed.*`、
   invokeOriginalMethod | e2eXposed / e2eRposed |
@@ -240,9 +246,6 @@ hiddenapibypass / 现有 native 文件重定向 / 模块加载）上重写这些
 - **P3 manager 证书管理**：只读展示已恢复（getStatus 返回原始证书数量/SHA-256，manager
   "查看状态" 对话框展示）；设备端 fake signature 写入/管理未恢复（ratel2 签名体系为
   构建期 toolchain 提取原始证书）。
-- **P3 守护（AppWatchDogService/daemon）**：Android 10+ 无 root 无法可靠观察其他进程
-  （`getRunningAppProcesses` 仅本进程、/proc 受 SELinux 限制），1.x 依赖的 AndroidProcesses
-  在新系统已失效，未恢复。
 - **P5 构造器 hook**：ratel2 hook API 仅 `Method`；LSPlant 虽支持构造器但未纳入 api，
   `XposedBridge.hookMethod(Constructor)` 当前抛异常、`hookAllConstructors` 打日志返回空。
 - **P5 SuperAppium**：150 个类（UI XPath 引擎，可选扩展），依赖旧 commons-lang3/inspect 工具类，

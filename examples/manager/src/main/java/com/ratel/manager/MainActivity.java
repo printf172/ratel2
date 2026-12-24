@@ -3,6 +3,7 @@ package com.ratel.manager;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ContentResolver;
+import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.net.Uri;
@@ -46,6 +47,8 @@ public class MainActivity extends Activity {
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
         setContentView(root);
         listView.setOnItemClickListener((parent, view, position, id) -> showActions(apps.get(position)));
+        // 守护循环（只对 watched 集合里的 app 做 provider ping）
+        startService(new Intent(this, WatchDogService.class));
         reload();
     }
 
