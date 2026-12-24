@@ -31,8 +31,12 @@ hiddenapibypass / 现有 native 文件重定向 / 模块加载）上重写这些
     （android_id / bluetooth_address）、`Build.getSerial`、`SystemProperties.get`（serial 相关）、
     `WifiInfo.getMacAddress`；
   - e2eVenv 断言：指纹已伪装、不同用户不同、同用户重启稳定。
-  - 待补：native 属性 hook、binder 层（IPhoneSubInfo/ITelephony 代理）、LocationFake/TimeFake、
-    SSID/BSSID、MediaDrm/网络/文件特征等。
+  - 第二切片（e2eVenv 增加定位断言）：`LocationManager.getLastKnownLocation/getLastLocation`
+    返回假坐标（每用户持久化、跨用户不同/同用户稳定）；`WifiInfo.getSSID/getBSSID`；
+    `MediaDrm.getPropertyByteArray(deviceUniqueId)`；binder 代理层
+    （`IPhoneSubInfo$Stub$Proxy` / `IDeviceIdentifiersPolicyService$Stub$Proxy` /
+    `ITelephony$Stub$Proxy` 的 String 返回方法按指纹替换）。
+  - 待补：native 属性 hook（`__system_property_get`）、TimeFake、网络/文件特征等。
 - [x] **P4 云端热发**：`project.yaml` `hotModule.url` → `ratel-config.json` hotModuleUrl；主进程
   异步拉取配置（沿用 1.x `{"status":0,"data":[{"fileHash","ossUrl","enable"}]}`），下载 +
   校验（含 xposed_init/native_init）落盘 `files/ratel/hot/modules/`，下次启动由 ModuleLoader

@@ -48,6 +48,10 @@ final class EnvMock {
             installBuild(fp);
             installSystemProperties(fp);
             installWifi(fp);
+            installWifiSsid(fp);
+            installLocation(fp);
+            installMediaDrm(fp);
+            installBinderProxies(fp);
             Bootstrap.log("envMock: installed (persist=" + multi + ") serial=" + fp.serial);
         } catch (Throwable t) {
             Bootstrap.log("envMock init failed: " + t);
@@ -202,5 +206,167 @@ final class EnvMock {
         } catch (Throwable t) {
             Bootstrap.log("envMock wifi failed: " + t);
         }
+    }
+
+    // ---- WifiInfo SSID/BSSID ----
+
+    private static void installWifiSsid(final DeviceFingerprint fp) {
+        try {
+            Class<?> wifiInfo = Class.forName("android.net.wifi.WifiInfo");
+            for (final Method m : wifiInfo.getDeclaredMethods()) {
+                if (!String.class.equals(m.getReturnType())) {
+                    continue;
+                }
+                if ("getSSID".equals(m.getName())) {
+                    RuntimeHook.hook(m, new Before() {
+                        @Override
+                        void before(c.d param) {
+                            param.a("\"" + fp.ssid + "\"");
+                        }
+                    });
+                } else if ("getBSSID".equals(m.getName())) {
+                    RuntimeHook.hook(m, new Before() {
+                        @Override
+                        void before(c.d param) {
+                            param.a(fp.bssid);
+                        }
+                    });
+                }
+            }
+        } catch (Throwable t) {
+            Bootstrap.log("envMock wifi ssid failed: " + t);
+        }
+    }
+
+    // ---- 定位伪装：LocationManager.getLastKnownLocation / getLastLocation ----
+
+    private static void installLocation(final DeviceFingerprint fp) {
+        try {
+            Class<?> lm = Class.forName("android.location.LocationManager");
+            for (final Method m : lm.getDeclaredMethods()) {
+                String n = m.getName();
+                if (!"getLastKnownLocation".equals(n) && !"getLastLocation".equals(n)) {
+                    continue;
+                }
+                if (!"android.location.Location".equals(m.getReturnType().getName())) {
+                    continue;
+                }
+                RuntimeHook.hook(m, new Before() {
+                    @Override
+                    void before(c.d param) {
+                        try {
+                            String provider = "gps";
+                            Object[] args = param.c;
+                            if (args != null && args.length > 0 && args[0] instanceof String) {
+                                provider = (String) args[0];
+                            }
+                            android.location.Location loc = new android.location.Location(provider);
+                            loc.setLatitude(fp.latitude);
+                            loc.setLongitude(fp.longitude);
+                            loc.setAccuracy(10f);
+                            loc.setTime(System.currentTimeMillis());
+                            param.a(loc);
+                        } catch (Throwable ignored) {
+                            // 构造失败则走原方法
+                        }
+                    }
+                });
+            }
+        } catch (Throwable t) {
+            Bootstrap.log("envMock location failed: " + t);
+        }
+    }
+
+    // ---- MediaDrm deviceUniqueId ----
+
+    private static void installMediaDrm(final DeviceFingerprint fp) {
+        try {
+            Class<?> md = Class.forName("android.media.MediaDrm");
+            for (final Method m : md.getDeclaredMethods()) {
+                if (!"getPropertyByteArray".equals(m.getName()) || m.getParameterCount() != 1) {
+                    continue;
+                }
+                RuntimeHook.hook(m, new Before() {
+                    @Override
+                    void before(c.d param) {
+                        Object[] args = param.c;
+                        if (args != null && args.length == 1 && "deviceUniqueId".equals(args[0])) {
+                            param.a(hexToBytes(fp.mediaDrmDeviceId));
+                        }
+                    }
+                });
+            }
+        } catch (Throwable t) {
+            Bootstrap.log("envMock mediaDrm failed: " + t);
+        }
+    }
+
+    private static byte[] hexToBytes(String hex) {
+        if (hex == null) {
+            return new byte[32];
+        }
+        int n = hex.length() / 2;
+        byte[] out = new byte[n];
+        for (int i = 0; i < n; i++) {
+            out[i] = (byte) Integer.parseInt(hex.substring(i * 2, i * 2 + 2), 16);
+        }
+        return out;
+    }
+
+    // ---- binder 代理层（隐藏 API 类：直接调用系统服务的路径也覆盖） ----
+
+    private static void installBinderProxies(final DeviceFingerprint fp) {
+        hookProxy("com.android.internal.telephony.IPhoneSubInfo$Stub$Proxy", fp);
+        hookProxy("android.os.IDeviceIdentifiersPolicyService$Stub$Proxy", fp);
+        hookProxy("com.android.internal.telephony.ITelephony$Stub$Proxy", fp);
+    }
+
+    private static void hookProxy(String className, final DeviceFingerprint fp) {
+        try {
+            Class<?> clazz = Class.forName(className);
+            for (final Method m : clazz.getDeclaredMethods()) {
+                if (!String.class.equals(m.getReturnType())) {
+                    continue;
+                }
+                final String name = m.getName();
+                if (proxyValue(name, fp) == null) {
+                    continue;
+                }
+                RuntimeHook.hook(m, new Before() {
+                    @Override
+                    void before(c.d param) {
+                        String v = proxyValue(name, fp);
+                        if (v != null) {
+                            param.a(v);
+                        }
+                    }
+                });
+            }
+        } catch (Throwable t) {
+            Bootstrap.log("envMock binder proxy skip " + className + ": " + t);
+        }
+    }
+
+    private static String proxyValue(String name, DeviceFingerprint fp) {
+        if ("getImeiForSubscriber".equals(name) || "getDeviceId".equals(name)
+                || "getDeviceIdForSubscriber".equals(name)) {
+            return fp.imei;
+        }
+        if ("getMeidForSubscriber".equals(name) || "getMeid".equals(name)) {
+            return fp.meid;
+        }
+        if ("getSubscriberId".equals(name) || "getSubscriberIdForSubscriber".equals(name)) {
+            return fp.subscriberId;
+        }
+        if ("getIccSerialNumber".equals(name) || "getIccSerialNumberForSubscriber".equals(name)) {
+            return fp.iccid;
+        }
+        if ("getLine1Number".equals(name) || "getLine1NumberForSubscriber".equals(name)) {
+            return fp.line1Number;
+        }
+        if ("getSerial".equals(name)) {
+            return fp.serial;
+        }
+        return null;
     }
 }

@@ -25,6 +25,11 @@ final class DeviceFingerprint {
     String subscriberId;
     String iccid;
     String line1Number;
+    String ssid;
+    String bssid;
+    double latitude;
+    double longitude;
+    String mediaDrmDeviceId;
 
     private DeviceFingerprint() {
     }
@@ -62,6 +67,11 @@ final class DeviceFingerprint {
         fp.subscriberId = p.getProperty("subscriberId");
         fp.iccid = p.getProperty("iccid");
         fp.line1Number = p.getProperty("line1Number");
+        fp.ssid = p.getProperty("ssid");
+        fp.bssid = p.getProperty("bssid");
+        fp.latitude = parseDouble(p.getProperty("latitude"));
+        fp.longitude = parseDouble(p.getProperty("longitude"));
+        fp.mediaDrmDeviceId = p.getProperty("mediaDrmDeviceId");
         if (fp.imei == null || fp.serial == null || fp.androidId == null) {
             return null;
         }
@@ -85,6 +95,11 @@ final class DeviceFingerprint {
             p.setProperty("subscriberId", fp.subscriberId);
             p.setProperty("iccid", fp.iccid);
             p.setProperty("line1Number", fp.line1Number);
+            p.setProperty("ssid", fp.ssid);
+            p.setProperty("bssid", fp.bssid);
+            p.setProperty("latitude", String.valueOf(fp.latitude));
+            p.setProperty("longitude", String.valueOf(fp.longitude));
+            p.setProperty("mediaDrmDeviceId", fp.mediaDrmDeviceId);
             try (FileOutputStream out = new FileOutputStream(file)) {
                 p.store(out, "ratel device fingerprint");
             }
@@ -106,7 +121,20 @@ final class DeviceFingerprint {
         fp.subscriberId = "460" + digits(r, 12);
         fp.iccid = "8986" + digits(r, 16);
         fp.line1Number = "1" + digits(r, 10);
+        fp.ssid = "AndroidAP_" + alnum(r, 6).toUpperCase();
+        fp.bssid = mac(r);
+        fp.latitude = 22.0 + r.nextDouble() * 10.0;
+        fp.longitude = 108.0 + r.nextDouble() * 12.0;
+        fp.mediaDrmDeviceId = hex(r, 64).toLowerCase();
         return fp;
+    }
+
+    private static double parseDouble(String s) {
+        try {
+            return s == null ? 0 : Double.parseDouble(s);
+        } catch (Throwable t) {
+            return 0;
+        }
     }
 
     // ---- 生成器 ----

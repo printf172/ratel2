@@ -154,8 +154,9 @@ patched dex 不受重定向影响。**runtime 自身读 patched apk 必须豁免
 
 envmock（模型非 DISABLE 时）：Bootstrap 在模块加载前经 LSPlant before-hook 伪装
 TelephonyManager 设备号、android_id、Build.getSerial、SystemProperties serial 相关、
-WifiInfo MAC。每用户指纹存 `<userDir>/fake/fingerprint.properties`（MULTI 持久化，
-START_UP 每次启动重新生成）。
+WifiInfo MAC/SSID/BSSID、LocationManager 定位、MediaDrm deviceUniqueId，以及 binder 代理层
+（IPhoneSubInfo / IDeviceIdentifiersPolicyService / ITelephony 的 String 返回方法）。
+每用户指纹存 `<userDir>/fake/fingerprint.properties`（MULTI 持久化，START_UP 每次启动重新生成）。
 
 ### 云端热发（hotModule.url）
 

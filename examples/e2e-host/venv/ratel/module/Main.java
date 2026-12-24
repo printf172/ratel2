@@ -49,8 +49,24 @@ public class Main extends RatelModule {
                 write(marker, before + "<" + user + ">");
                 Log.i(TAG, "venv-after=[" + before + "<" + user + ">]");
                 Log.i(TAG, "venv-fp=" + fingerprint(activity));
+                Log.i(TAG, "venv-loc=" + location(activity));
             }
         });
+    }
+
+    /** 定位伪装（envmock）：LocationManager.getLastKnownLocation 返回假坐标。 */
+    private static String location(Activity activity) {
+        try {
+            android.location.LocationManager lm = (android.location.LocationManager)
+                    activity.getSystemService(android.content.Context.LOCATION_SERVICE);
+            if (lm == null) {
+                return "lm=null";
+            }
+            android.location.Location loc = lm.getLastKnownLocation("gps");
+            return loc == null ? "loc=null" : (loc.getLatitude() + "," + loc.getLongitude());
+        } catch (Throwable t) {
+            return "ERR:" + t;
+        }
     }
 
     /** 设备指纹（envmock 生效时）：IMEI / android_id / serial / MAC。 */

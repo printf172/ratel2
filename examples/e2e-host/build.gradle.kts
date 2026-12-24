@@ -222,6 +222,11 @@ tasks.register("e2eVenv") {
                 ?: throw GradleException("[e2e-venv] 缺少 venv-fp 日志")
             return m.groupValues[1].trim()
         }
+        fun locOf(log: String): String {
+            val m = Regex("venv-loc=([^\\r\\n]+)").find(log)
+                ?: throw GradleException("[e2e-venv] 缺少 venv-loc 日志")
+            return m.groupValues[1].trim()
+        }
 
         // step1: 默认用户首次启动
         clearLogs()
@@ -239,6 +244,9 @@ tasks.register("e2eVenv") {
             "step1 IMEI 未伪装: $fp1"
         }
         println("[e2e-venv] PASS step1 指纹已伪装: $fp1")
+        val loc1 = locOf(log)
+        check(!loc1.contains("ERR:") && !loc1.contains("null")) { "step1 定位未伪装: $loc1" }
+        println("[e2e-venv] PASS step1 定位已伪装: $loc1")
 
         // step2: 切到 user_1
         clearLogs()
@@ -260,6 +268,9 @@ tasks.register("e2eVenv") {
         check(!fp3.contains("ERR:")) { "step3 指纹读取异常: $fp3" }
         check(fp3 != fp1) { "step3 不同用户指纹应不同: $fp3" }
         println("[e2e-venv] PASS step3 user_1 指纹与 default_0 不同")
+        val loc3 = locOf(log)
+        check(loc3 != loc1) { "step3 不同用户定位应不同: $loc3" }
+        println("[e2e-venv] PASS step3 user_1 定位与 default_0 不同")
 
         // step4: 切回 default_0
         clearLogs()
@@ -278,6 +289,9 @@ tasks.register("e2eVenv") {
         val fp5 = fpOf(log)
         check(fp5 == fp1) { "step5 同用户指纹应稳定: $fp1 vs $fp5" }
         println("[e2e-venv] PASS step5 default_0 指纹稳定")
+        val loc5 = locOf(log)
+        check(loc5 == loc1) { "step5 同用户定位应稳定: $loc1 vs $loc5" }
+        println("[e2e-venv] PASS step5 default_0 定位稳定")
         println("[e2e-venv] 全链通过 (device=$serial)")
     }
 }
