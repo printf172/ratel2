@@ -393,6 +393,24 @@ tasks.register("e2eVenv") {
         check(memOf(log) == mem1) { "step5 同用户内存总量应稳定" }
         check(blkOf(log) == blk1) { "step5 同用户 statvfs 块数应稳定" }
         println("[e2e-venv] PASS step5 SizeFake 同用户稳定")
+
+        // step6: 一键新机（resetEnv）——当前用户不变，数据清空、设备指纹重置
+        try {
+            runCmd(adbPath, "-s", serial, "shell", "content", "call",
+                "--uri", "content://com.ratel.e2ehost.ratel.control",
+                "--method", "resetEnv")
+        } catch (e: Exception) {
+            println("[e2e-venv] resetEnv content call 结束（进程被杀）：${e.message?.lineSequence()?.first()}")
+        }
+        Thread.sleep(2000)
+        clearLogs()
+        launch()
+        log = waitFor("venv-bootid=")
+        expect(log, "venv-user=default_0", "step6 一键新机后用户不变")
+        expect(log, "venv-before=[]", "step6 一键新机后数据清空")
+        val fp6 = fpOf(log)
+        check(fp6.isNotEmpty() && fp6 != fp1) { "step6 一键新机后指纹应重置: $fp1 vs $fp6" }
+        println("[e2e-venv] PASS step6 一键新机：数据清空 + 指纹重置")
         println("[e2e-venv] 全链通过 (device=$serial)")
     }
 }

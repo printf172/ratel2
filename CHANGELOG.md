@@ -21,6 +21,10 @@
   设备端重打包」与模块/证书在线仓库（架构不适用）
 - **manager 界面美化**：hacker 终端风（暗底 + 等宽字体 + 绿色文字 + 细边框卡片 + 暗色
   Material 主题，`Ui.java` 统一控件工厂）
+- **一键新机**：`resetEnv`（控制通道 + 模块 API `VirtualEnv.resetEnv()`）——清空当前用户数据
+  + 重置设备指纹（删除 fake 目录，下次启动重新生成全部指纹），杀进程重启；MULTI 保留用户
+  身份；manager 详情页「NEW DEVICE（一键新机）」按钮；e2eVenv step6 验证（用户不变、
+  数据清空、指纹重置）
 - **真机验证**：Android 12（API 31，Xiaomi 22041216C，root）9 个 e2e 通过；其中 e2eManager
   的守护拉起因 MIUI 拦截跨应用唤醒（设备锁屏/未授「关联启动」）明确标 SKIP，其余断言通过
 - **文档**：`docs/restore-1x-features.md` P2/P3/P5 标记 `[x]`；`docs/project-yaml.md` INSTALL 语义；

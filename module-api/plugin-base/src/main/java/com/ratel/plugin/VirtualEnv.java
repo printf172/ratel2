@@ -44,4 +44,9 @@ public final class VirtualEnv {
     public static String model() {
         return i.g();
     }
+
+    /** 一键新机：清空当前用户数据并重置设备环境（指纹重新生成，重启进程生效）。 */
+    public static boolean resetEnv() {
+        return i.m();
+    }
 }

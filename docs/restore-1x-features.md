@@ -21,7 +21,11 @@ hiddenapibypass / 现有 native 文件重定向 / 模块加载）上重写这些
 - [x] **P1 一机多号**：MULTI 数据隔离（`/data/user/0|/data/data|/data/user_de/0/<pkg>/`
   → `files/ratel/users/<uid>/{data,de}/`，`files/ratel/` 与 `lib/` 白名单）、用户切换（写状态 +
   杀进程）、add/remove user、START_UP 清数据；状态文件 `files/ratel/state.properties`。
-  验收：`./gradlew :examples:e2e-host:e2eVenv` 全过（API 37 模拟器）。
+  **一键新机**：`resetEnv`（清空当前用户数据 + 重置设备环境：删除 fake 指纹目录，下次启动
+  重新生成全部指纹，杀进程重启；MULTI 保留用户身份，非 MULTI 清数据 + 删 fake）；模块 API
+  `VirtualEnv.resetEnv()`；manager 详情页「NEW DEVICE（一键新机）」按钮。
+  验收：`./gradlew :examples:e2e-host:e2eVenv` 全过（e2eVenv step6：数据清空 + 指纹重置 +
+  用户不变；API 33/37 模拟器 + 真机 API 31）。
 - [x] **P2 envmock**（设备指纹伪装）：
   - `DeviceFingerprint`：每用户一套稳定指纹（IMEI 通过 Luhn / MEID / IMSI / ICCID / 手机号 /
     serial / android_id / MAC），MULTI 持久化到 `<userDir>/fake/fingerprint.properties`，

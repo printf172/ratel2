@@ -93,6 +93,8 @@ public final class RatelControlProvider extends ContentProvider {
                 return VirtualEnvRuntime.getState("signatureOverride", "");
             case "getAppSignatureSha256":
                 return appSignatureSha256();
+            case "resetEnv":
+                return String.valueOf(VirtualEnvRuntime.resetCurrentEnv());
             default:
                 return "error: unknown method " + method;
         }

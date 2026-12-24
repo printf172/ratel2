@@ -27,4 +27,7 @@ public interface j {
 
     /** 语义：getVirtualEnvModel()——DISABLE / START_UP / INSTALL / MULTI。 */
     String f();
+
+    /** 语义：resetEnv()——一键新机：清空当前用户数据并重置设备环境（重启进程生效）。 */
+    boolean g();
 }

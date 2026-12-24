@@ -308,6 +308,40 @@ final class VirtualEnvRuntime implements j {
         }
     }
 
+    /**
+     * 一键新机：清空当前用户数据并重置设备环境（删除该用户 fake 指纹目录 → 下次启动重新生成），
+     * 并杀进程重启生效。MULTI 下保留用户身份与用户列表；非 MULTI 模式清数据 + 删 fake 目录。
+     */
+    static boolean resetCurrentEnv() {
+        if (MODEL_DISABLE.equals(model)) {
+            return false;
+        }
+        try {
+            String base = "/data/data/" + pkg + "/files/ratel";
+            if (MODEL_MULTI.equals(model)) {
+                String u = currentUser == null ? DEFAULT_USER : currentUser;
+                File userDir = new File(base + "/users/" + u);
+                deleteRecursively(new File(userDir, "data"));
+                deleteRecursively(new File(userDir, "de"));
+                deleteRecursively(new File(userDir, "fake"));
+            } else if (MODEL_INSTALL.equals(model)) {
+                deleteRecursively(new File(base, "fake/install"));
+            } else {
+                deleteRecursively(new File(base, "fake/startup"));
+            }
+            clearDataExceptRatel();
+            Bootstrap.log("virtualEnv: resetEnv (new device) user="
+                    + (currentUser == null ? "-" : currentUser));
+            if (started) {
+                killSelf();
+            }
+            return true;
+        } catch (Throwable t) {
+            Bootstrap.log("resetEnv failed: " + t);
+            return false;
+        }
+    }
+
     private static void deleteRecursively(File file) {
         if (file.isDirectory()) {
             File[] children = file.listFiles();
@@ -432,5 +466,10 @@ final class VirtualEnvRuntime implements j {
     @Override
     public String f() {
         return model;
+    }
+
+    @Override
+    public boolean g() {
+        return resetCurrentEnv();
     }
 }

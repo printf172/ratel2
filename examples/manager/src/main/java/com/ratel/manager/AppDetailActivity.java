@@ -89,6 +89,14 @@ public class AppDetailActivity extends Activity {
         usersCard.addView(usersBox);
         root.addView(usersCard);
 
+        root.addView(Ui.section(this, "NEW DEVICE"));
+        LinearLayout newDevCard = Ui.card(this, false);
+        newDevCard.addView(Ui.tv(this,
+                "$ clear current user data + regenerate device fingerprints", Ui.DIM, 11, false));
+        newDevCard.addView(Ui.btn(this, "> NEW DEVICE (\u4e00\u952e\u65b0\u673a)", true,
+                v -> confirmNewDevice()));
+        root.addView(newDevCard);
+
         root.addView(Ui.section(this, "CERT / FAKE SIGNATURE (restart app to take effect)"));
         LinearLayout certCard = Ui.card(this, false);
         certView = Ui.tv(this, "$ loading ...", Ui.TEXT, 11, false);
@@ -297,6 +305,15 @@ public class AppDetailActivity extends Activity {
                 .setTitle("确认")
                 .setMessage("确定执行吗？")
                 .setPositiveButton("确定", (d, w) -> action.run())
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
+    private void confirmNewDevice() {
+        new AlertDialog.Builder(this)
+                .setTitle("一键新机")
+                .setMessage("将清空当前用户数据并重置设备环境（指纹重新生成），进程会重启。确定？")
+                .setPositiveButton("确定", (d, w) -> callToast("resetEnv", null))
                 .setNegativeButton("取消", null)
                 .show();
     }

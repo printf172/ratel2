@@ -67,4 +67,9 @@ public class i {
     public static boolean l(java.lang.reflect.Constructor<?> target) {
         return com.ratel.api.h.a.f(target);
     }
+
+    /** 语义：resetEnv()——一键新机。 */
+    public static boolean m() {
+        return h.b.g();
+    }
 }
