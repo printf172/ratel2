@@ -88,7 +88,8 @@ public class MainActivity extends Activity {
     }
 
     private void showActions(ApplicationInfo ai) {
-        String[] items = {"查看状态", "切换用户", "添加用户", "删除用户", "切换环境模型", "杀死进程"};
+        String[] items = {"查看状态", "切换用户", "添加用户", "删除用户", "切换环境模型", "杀死进程",
+                "设置假签名", "清除假签名"};
         new AlertDialog.Builder(this)
                 .setTitle(ai.loadLabel(getPackageManager()) + " (" + ai.packageName + ")")
                 .setItems(items, (d, which) -> {
@@ -110,6 +111,13 @@ public class MainActivity extends Activity {
                             break;
                         case 5:
                             callAsync(ai, "killMe", null);
+                            break;
+                        case 6:
+                            promptText(ai, "设置假签名（base64 编码的证书 DER）", "base64", "",
+                                    "setSignatureOverride");
+                            break;
+                        case 7:
+                            callAsync(ai, "clearSignatureOverride", null);
                             break;
                         default:
                             break;

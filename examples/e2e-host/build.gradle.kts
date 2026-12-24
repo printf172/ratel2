@@ -585,6 +585,23 @@ tasks.register("e2eCtl") {
         val st = call("getStatus")
         expect(st, "\"originCertCount\":1", "getStatus 原始证书数量")
         expect(st, "\"originCertSha256\":\"", "getStatus 原始证书指纹")
+        // 证书写入管理：运行时假签名覆盖（app 可见签名经签名代理改写）
+        val shaBase = Regex("\"originCertSha256\":\"([0-9a-f]+)\"").find(st)?.groupValues?.get(1) ?: ""
+        check(shaBase.isNotEmpty()) { "originCertSha256 解析失败: $st" }
+        expect(call("getAppSignatureSha256"), shaBase, "默认 app 可见签名 == 原始证书指纹")
+        expect(call("setSignatureOverride", "aGVsbG8="), "true", "setSignatureOverride")
+        // 包管理器会缓存 PackageInfo → 假签名重启进程后生效
+        clearLogs()
+        launch()
+        waitFor("ratel bootstrap done")
+        expect(call("getAppSignatureSha256"),
+            "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+            "假签名重启后生效（sha256(hello)）")
+        expect(call("clearSignatureOverride"), "true", "clearSignatureOverride")
+        clearLogs()
+        launch()
+        waitFor("ratel bootstrap done")
+        expect(call("getAppSignatureSha256"), shaBase, "清除假签名后恢复原始证书指纹")
 
         val cmdOut = call("executeCmd", "echo ratel-ctl-ok")
         expect(cmdOut, "ratel-ctl-ok", "executeCmd 执行")

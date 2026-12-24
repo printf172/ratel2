@@ -31,6 +31,9 @@
     switchEnvModel/killMe/executeCmd）
   - 无障碍服务：`RatelAccessibilityService`（手势/全局动作，群控自动化入口）
   - 证书信息只读展示：`getStatus` 增 originCertCount / originCertSha256，manager 对话框展示
+  - 证书写入管理：setSignatureOverride / clearSignatureOverride / getSignatureOverride /
+    getAppSignatureSha256（state `signatureOverride` 持久化，SignatureProxy 运行时覆盖；
+    重启进程后生效；manager 对话框「设置/清除假签名」）
   - 守护：`WatchDogService` + `ManagerControlProvider`（watch/unwatch/getWatched），
     对 watched app 定时 ping 控制 provider 保持/拉起进程
   - 验证：`e2eCtl`、`e2eManager`
@@ -53,5 +56,5 @@
   （e2e / e2eVenv / e2eHot / e2eCtl / e2eXposed / e2eRposed / e2eManager）
 - **构建链修复**：toolchain `processResources` 跨项目 build 产物 VFS 快照可能判 UP-TO-DATE
   （jar 内嵌旧 runtime.dex）→ `outputs.upToDateWhen { false }` 强制每次执行；e2e 轮询加固
-- **已知未恢复**（详见 docs/restore-1x-features.md §8）：证书写入管理（设备端 fake signature
-  写入；只读展示已恢复）。
+- **已知未恢复**（详见 docs/restore-1x-features.md §8）：仅 SuperAppium `sekiro/` 可选子包未移植
+  （依赖外部 sekiro/fastjson，远程调试集成）。

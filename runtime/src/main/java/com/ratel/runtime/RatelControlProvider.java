@@ -81,6 +81,18 @@ public final class RatelControlProvider extends ContentProvider {
             case "cancelScheduledTasks":
                 VirtualEnvRuntime.setState("scheduledTasks", "[]");
                 return "true";
+            case "setSignatureOverride":
+                VirtualEnvRuntime.setState("signatureOverride", arg == null ? "" : arg);
+                SignatureProxy.setOverride(arg);
+                return "true";
+            case "clearSignatureOverride":
+                VirtualEnvRuntime.setState("signatureOverride", "");
+                SignatureProxy.setOverride(null);
+                return "true";
+            case "getSignatureOverride":
+                return VirtualEnvRuntime.getState("signatureOverride", "");
+            case "getAppSignatureSha256":
+                return appSignatureSha256();
             default:
                 return "error: unknown method " + method;
         }
@@ -118,7 +130,31 @@ public final class RatelControlProvider extends ContentProvider {
         if (sha != null) {
             o.put("originCertSha256", sha);
         }
+        try {
+            o.put("appSignatureSha256", appSignatureSha256());
+        } catch (Throwable ignored) {
+        }
+        o.put("signatureOverrideSet",
+                !VirtualEnvRuntime.getState("signatureOverride", "").isEmpty());
         return o;
+    }
+
+    /** app 可见签名（经签名代理改写后）的 SHA-256。 */
+    private String appSignatureSha256() throws Exception {
+        android.content.Context ctx = getContext();
+        android.content.pm.PackageInfo pi = ctx.getPackageManager().getPackageInfo(
+                ctx.getPackageName(), android.content.pm.PackageManager.GET_SIGNATURES);
+        android.content.pm.Signature[] sigs = pi.signatures;
+        if (sigs == null || sigs.length == 0) {
+            return "";
+        }
+        byte[] d = java.security.MessageDigest.getInstance("SHA-256")
+                .digest(sigs[0].toByteArray());
+        StringBuilder sb = new StringBuilder();
+        for (byte x : d) {
+            sb.append(String.format("%02x", x));
+        }
+        return sb.toString();
     }
 
     private static String processName() {

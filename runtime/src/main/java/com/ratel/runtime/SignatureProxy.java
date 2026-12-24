@@ -22,6 +22,23 @@ final class SignatureProxy implements InvocationHandler {
     private volatile Object cachedSignatureArray; // Signature[]，构造一次复用
     private static int interceptCount = 0; // 前 3 次拦截打日志，证明代理真实生效
     private static volatile Object lastOriginalBinder; // dev 插件查询复用原 binder
+    // 运行时假签名覆盖（manager 可写；null = 用构建期原始证书）
+    private static volatile String overrideCertB64;
+    private static volatile Object overrideSignatureArray;
+
+    static void setOverride(String b64) {
+        String v = (b64 == null || b64.trim().isEmpty()) ? null : b64.trim();
+        if ((v == null && overrideCertB64 == null)
+                || (v != null && v.equals(overrideCertB64))) {
+            return;
+        }
+        overrideCertB64 = v;
+        overrideSignatureArray = null;
+    }
+
+    static String getOverride() {
+        return overrideCertB64;
+    }
 
     SignatureProxy(Object original, String[] originCertB64) {
         this.original = original;
@@ -89,6 +106,20 @@ final class SignatureProxy implements InvocationHandler {
     }
 
     private Object buildSignatures() throws Exception {
+        String override = overrideCertB64;
+        if (override != null) {
+            Object cached = overrideSignatureArray;
+            if (cached != null) {
+                return cached;
+            }
+            Class<?> signatureClass = Class.forName("android.content.pm.Signature");
+            Object array = java.lang.reflect.Array.newInstance(signatureClass, 1);
+            java.lang.reflect.Constructor<?> ctor = signatureClass.getConstructor(byte[].class);
+            java.lang.reflect.Array.set(array, 0,
+                    ctor.newInstance(Base64.getDecoder().decode(override)));
+            overrideSignatureArray = array;
+            return array;
+        }
         Object cached = cachedSignatureArray;
         if (cached != null) {
             return cached;

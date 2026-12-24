@@ -90,7 +90,13 @@ hiddenapibypass / 现有 native 文件重定向 / 模块加载）上重写这些
     集合里的受管 app 每 5s 调其控制 provider 的 `getClientInfo`——进程被 kill 后该 IPC 触发
     系统重新拉起进程，不依赖 Android 10+ 已失效的 /proc 进程枚举；e2eManager 用 debuggable
     host + `run-as kill` 精确杀进程后断言 pid 变化 + watchdog ping 日志。
-  - 待补：证书写入管理。
+  - 证书写入管理：provider 增 `setSignatureOverride` / `clearSignatureOverride` /
+    `getSignatureOverride` / `getAppSignatureSha256`；state `signatureOverride` 持久化；
+    Bootstrap 启动时套用；`SignatureProxy` 支持运行时覆盖签名（假签名经签名代理替换
+    app 可见签名）；manager 对话框增「设置假签名」「清除假签名」；`getStatus` 增
+    `appSignatureSha256` / `signatureOverrideSet`。注意：包管理器会缓存 PackageInfo，
+    覆盖在重启进程后生效。验收：e2eCtl 断言 默认=原证书指纹 → 覆盖后=sha256(hello) →
+    清除后恢复。
 - [~] **P5 Rposed/Xposed 兼容层 + SuperAppium** — Xposed 兼容层第一切片完成：
   - `de.robv.android.xposed.*`（plugin-base 源码，模块工程随源码编译）：IXposedHookLoadPackage /
     XC_MethodHook（MethodHookParam/Unhook）/ XC_MethodReplacement / XposedBridge
@@ -251,7 +257,8 @@ hiddenapibypass / 现有 native 文件重定向 / 模块加载）上重写这些
   SizeFake（内存总量 / statvfs 块数偏移） | e2eVenv |
 | 群控 | `<pkg>.ratel.control` provider（1.x AIDL 方法集）、manager app 扫描/操作、
   TaskScheduler 定时任务、无障碍服务、守护（WatchDogService + watch 集合）、
-  证书信息只读展示（getStatus 含 originCertCount/Sha256） | e2eCtl / e2eManager |
+  证书展示（getStatus 含 originCertCount/Sha256）与运行时假签名覆盖
+  （setSignatureOverride/clearSignatureOverride） | e2eCtl / e2eManager |
 | 云端热发 | hotModule.url → 拉取/下载/校验/落盘/下次启动加载 + 定时刷新 | e2eHot |
 | 兼容层 | `de.robv.android.xposed.*`、`com.virjar.ratel.api.rposed.*`、
   invokeOriginalMethod、构造器 hook | e2eXposed / e2eRposed |
@@ -259,7 +266,6 @@ hiddenapibypass / 现有 native 文件重定向 / 模块加载）上重写这些
 
 ### 已知未恢复（设计决策 / 现实限制）
 
-- **P3 manager 证书管理**：只读展示已恢复（getStatus 返回原始证书数量/SHA-256，manager
-  "查看状态" 对话框展示）；设备端 fake signature 写入/管理未恢复（ratel2 签名体系为
-  构建期 toolchain 提取原始证书）。
+- 1.x 清单内的功能项已全部恢复。仅 **SuperAppium 的 `sekiro/` 可选子包**未移植
+  （依赖外部 `com.virjar.sekiro` 与 fastjson，属远程调试集成而非 UI XPath 核心）。
 > 验证矩阵：API 37 模拟器全套 e2e 通过；API 33 模拟器全套 e2e 通过。

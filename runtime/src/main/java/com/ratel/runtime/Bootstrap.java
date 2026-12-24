@@ -103,6 +103,8 @@ public final class Bootstrap {
             cfg = RuntimeConfig.read(apkPath);
             runtimeConfig = cfg;
             VirtualEnvRuntime.init(pkg, cfg, processName());
+            // 运行时假签名覆盖（manager 可写；空 = 用构建期原始证书）
+            SignatureProxy.setOverride(VirtualEnvRuntime.getState("signatureOverride", ""));
         } catch (Throwable t) {
             log("virtualEnv init failed: " + t);
         }
