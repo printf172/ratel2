@@ -35,6 +35,48 @@ final class DeviceFingerprint {
     String bootId;
     long memoryDiff;
     long blockDiff;
+    int buildProfile;
+    String advertisingId;
+    String oaid;
+    int cid;
+    int lac;
+
+    /**
+     * 机型画像表（每列：brand, manufacturer, model, device, product, board, hardware,
+     * buildId, display, bootloader, fingerprint）。Build 静态字段、ro.* 系统属性、
+     * /system/build.prop 文件三处共用同一份，保证进制一致、设备画像自洽。
+     */
+    static final String[][] BUILD_PROFILES = {
+            {"google", "Google", "Pixel 6", "oriole", "oriole", "oriole", "oriole",
+                    "SD1A.210817.036", "SD1A.210817.036", "oriole-0.1-5937458",
+                    "google/oriole/oriole:12/SD1A.210817.036/7805805:user/release-keys"},
+            {"google", "Google", "Pixel 7", "panther", "panther", "panther", "panther",
+                    "TQ3A.230805.001", "TQ3A.230805.001", "panther-1.0-9123456",
+                    "google/panther/panther:13/TQ3A.230805.001/10316531:user/release-keys"},
+            {"samsung", "samsung", "SM-S908B", "b0s", "b0sxxx", "b0s", "exynos2200",
+                    "TP1A.220624.014", "TP1A.220624.014", "b0s-0.1-1234567",
+                    "samsung/b0sxxx/b0s:12/TP1A.220624.014/S908BXXU2AVF2:user/release-keys"},
+            {"Xiaomi", "Xiaomi", "2201123C", "cupid", "cupid", "cupid", "qcom",
+                    "SKQ1.220106.001", "SKQ1.220106.001", "cupid-1.0-1234567",
+                    "Xiaomi/cupid/cupid:12/SKQ1.220106.001/V13.0.12.0.SLCCNXM:user/release-keys"},
+            {"HUAWEI", "HUAWEI", "NOH-AN00", "NOH-AN00", "NOH-AN00", "NOH-AN00", "kirin9000",
+                    "HUAWEINOH-AN00", "10.0.0.185(C00E185R4P4)", "unknown",
+                    "HUAWEI/NOH-AN00/NOH-AN00:10/HUAWEINOH-AN00/10.0.0.185C00:user/release-keys"},
+            {"OPPO", "OPPO", "PDEM30", "OP49A1", "PDEM30", "OP49A1", "qcom",
+                    "SP1A.210812.016", "SP1A.210812.016", "unknown",
+                    "OPPO/PDEM30/OP49A1:12/SP1A.210812.016/1660000000:user/release-keys"},
+            {"vivo", "vivo", "V2148A", "V2148A", "V2148A", "vivo", "qcom",
+                    "SP1A.210812.016", "SP1A.210812.016", "unknown",
+                    "vivo/V2148A/V2148A:12/SP1A.210812.016/1660000000:user/release-keys"},
+            {"OnePlus", "OnePlus", "LE2120", "OnePlus9Pro", "OnePlus9Pro", "kona", "qcom",
+                    "RKQ1.211119.001", "RKQ1.211119.001", "unknown",
+                    "OnePlus/OnePlus9Pro/OnePlus9Pro:12/RKQ1.211119.001/1660000000:user/release-keys"},
+    };
+
+    /** 当前画像：brand, manufacturer, model, device, product, board, hardware, buildId, display, bootloader, fingerprint。 */
+    String[] profile() {
+        return BUILD_PROFILES[Math.abs(buildProfile) % BUILD_PROFILES.length];
+    }
 
     private DeviceFingerprint() {
     }
@@ -96,6 +138,25 @@ final class DeviceFingerprint {
         String blkStr = p.getProperty("blockDiff");
         fp.blockDiff = blkStr == null
                 ? (Math.abs(fp.androidId.hashCode() / 11) % 2048) - 1024 : parseLong(blkStr);
+        String profStr = p.getProperty("buildProfile");
+        fp.buildProfile = profStr == null
+                ? Math.abs(fp.androidId.hashCode()) % BUILD_PROFILES.length : (int) parseLong(profStr);
+        fp.advertisingId = p.getProperty("advertisingId");
+        if (fp.advertisingId == null) {
+            fp.advertisingId = java.util.UUID.nameUUIDFromBytes(
+                    ("adid:" + fp.androidId).getBytes()).toString();
+        }
+        fp.oaid = p.getProperty("oaid");
+        if (fp.oaid == null) {
+            fp.oaid = java.util.UUID.nameUUIDFromBytes(
+                    ("oaid:" + fp.androidId).getBytes()).toString();
+        }
+        String cidStr = p.getProperty("cid");
+        fp.cid = cidStr == null
+                ? 10000 + Math.abs(fp.androidId.hashCode()) % 50000 : (int) parseLong(cidStr);
+        String lacStr = p.getProperty("lac");
+        fp.lac = lacStr == null
+                ? 1 + Math.abs(fp.androidId.hashCode() / 13) % 60000 : (int) parseLong(lacStr);
         if (fp.imei == null || fp.serial == null || fp.androidId == null) {
             return null;
         }
@@ -129,6 +190,11 @@ final class DeviceFingerprint {
             p.setProperty("bootId", fp.bootId);
             p.setProperty("memoryDiff", String.valueOf(fp.memoryDiff));
             p.setProperty("blockDiff", String.valueOf(fp.blockDiff));
+            p.setProperty("buildProfile", String.valueOf(fp.buildProfile));
+            p.setProperty("advertisingId", fp.advertisingId);
+            p.setProperty("oaid", fp.oaid);
+            p.setProperty("cid", String.valueOf(fp.cid));
+            p.setProperty("lac", String.valueOf(fp.lac));
             try (FileOutputStream out = new FileOutputStream(file)) {
                 p.store(out, "ratel device fingerprint");
             }
@@ -162,6 +228,11 @@ final class DeviceFingerprint {
         fp.bootId = java.util.UUID.randomUUID().toString();
         fp.memoryDiff = (long) (r.nextInt(500_000_000) - 250_000_000);
         fp.blockDiff = r.nextInt(2048) - 1024;
+        fp.buildProfile = r.nextInt(BUILD_PROFILES.length);
+        fp.advertisingId = java.util.UUID.randomUUID().toString();
+        fp.oaid = java.util.UUID.randomUUID().toString();
+        fp.cid = 10000 + r.nextInt(50000);
+        fp.lac = 1 + r.nextInt(60000);
         return fp;
     }
 

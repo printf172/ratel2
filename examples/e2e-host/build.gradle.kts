@@ -279,6 +279,12 @@ tasks.register("e2eVenv") {
             Regex("venv-mem=(\\d+)").find(log)?.groupValues?.get(1) ?: ""
         fun blkOf(log: String): String =
             Regex("venv-blocks=(-?\\d+)").find(log)?.groupValues?.get(1) ?: ""
+        fun buildOf(log: String): String =
+            Regex("venv-build=([^\\r\\n]+)").find(log)?.groupValues?.get(1)?.trim() ?: ""
+        fun settingsOf(log: String): String =
+            Regex("venv-settings=([^\\r\\n]+)").find(log)?.groupValues?.get(1)?.trim() ?: ""
+        fun buildPropOf(log: String): String =
+            Regex("venv-buildprop=([^\\r\\n]+)").find(log)?.groupValues?.get(1)?.trim() ?: ""
 
         // step1: 默认用户首次启动
         clearLogs()
@@ -325,6 +331,13 @@ tasks.register("e2eVenv") {
         val blk1 = blkOf(log)
         check(blk1.isNotEmpty()) { "step1 statvfs 块数缺失" }
         println("[e2e-venv] PASS step1 SizeFake: mem=$mem1 blocks=$blk1")
+        val build1 = buildOf(log)
+        val settings1 = settingsOf(log)
+        val bp1 = buildPropOf(log)
+        check(build1.isNotEmpty() && !build1.contains("ERR:")) { "step1 Build 伪装异常: $build1" }
+        check(settings1.isNotEmpty() && !settings1.contains("ERR:")) { "step1 Settings 伪装异常: $settings1" }
+        check(bp1.isNotEmpty() && !bp1.contains("ERR:")) { "step1 build.prop 伪装异常: $bp1" }
+        println("[e2e-venv] PASS step1 Build/Settings/build.prop 伪装: $build1 | $settings1 | $bp1")
 
         // step2: 切到 user_1
         clearLogs()
@@ -361,6 +374,10 @@ tasks.register("e2eVenv") {
         check(memOf(log) != mem1) { "step3 不同用户内存总量应不同" }
         check(blkOf(log) != blk1) { "step3 不同用户 statvfs 块数应不同" }
         println("[e2e-venv] PASS step3 SizeFake 跨用户不同")
+        check(buildOf(log) != build1) { "step3 不同用户 Build 画像应不同" }
+        check(settingsOf(log) != settings1) { "step3 不同用户 Settings 指纹应不同" }
+        check(buildPropOf(log) != bp1) { "step3 不同用户 build.prop 应不同" }
+        println("[e2e-venv] PASS step3 Build/Settings/build.prop 跨用户不同")
 
         // step4: 切回 default_0
         clearLogs()
@@ -393,6 +410,10 @@ tasks.register("e2eVenv") {
         check(memOf(log) == mem1) { "step5 同用户内存总量应稳定" }
         check(blkOf(log) == blk1) { "step5 同用户 statvfs 块数应稳定" }
         println("[e2e-venv] PASS step5 SizeFake 同用户稳定")
+        check(buildOf(log) == build1) { "step5 同用户 Build 画像应稳定" }
+        check(settingsOf(log) == settings1) { "step5 同用户 Settings 指纹应稳定" }
+        check(buildPropOf(log) == bp1) { "step5 同用户 build.prop 应稳定" }
+        println("[e2e-venv] PASS step5 Build/Settings/build.prop 同用户稳定")
 
         // step6: 一键新机（resetEnv）——当前用户不变，数据清空、设备指纹重置
         try {
@@ -411,6 +432,10 @@ tasks.register("e2eVenv") {
         val fp6 = fpOf(log)
         check(fp6.isNotEmpty() && fp6 != fp1) { "step6 一键新机后指纹应重置: $fp1 vs $fp6" }
         println("[e2e-venv] PASS step6 一键新机：数据清空 + 指纹重置")
+        check(buildOf(log) != build1) { "step6 一键新机后 Build 画像应变化" }
+        check(settingsOf(log) != settings1) { "step6 一键新机后 Settings 指纹应变化" }
+        check(buildPropOf(log) != bp1) { "step6 一键新机后 build.prop 应变化" }
+        println("[e2e-venv] PASS step6 一键新机后 Build/Settings/build.prop 变化")
         println("[e2e-venv] 全链通过 (device=$serial)")
     }
 }

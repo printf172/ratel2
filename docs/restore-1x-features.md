@@ -63,6 +63,29 @@ hiddenapibypass / 现有 native 文件重定向 / 模块加载）上重写这些
     statvfs` 的 `f_blocks` 加偏移）；e2eVenv 断言 sdcard 跨用户隔离/保留、内存总量与块数
     跨用户不同/同用户稳定。修复 toolchain `processResources` 跨项目 build 产物 VFS 快照
     判定 UP-TO-DATE 导致 jar 内嵌旧 runtime.dex 的问题（`outputs.upToDateWhen { false }`）。
+  - 第九切片（风控加强，对齐并超过 1.x envmock）：
+    - **整机画像一致**：`DeviceFingerprint` 增机型画像（8 套真实机型：brand/manufacturer/model/
+      device/product/board/hardware/buildId/display/bootloader/fingerprint），同步改写
+      `Build.*` 静态字段、`ro.product.*/ro.build.*` 系统属性（Java hook + native 属性表）与
+      `/system/build.prop` 文件（旧版只改 serial；现在三处一致、整机换机）
+    - **Settings 全路径**：`Settings$NameValueCache.getStringForUser`（旧版同款入口）+
+      `NameValueTable.getString`：android_id / bluetooth_address / advertising_id /
+      oaid / pps_oaid / adb_enabled=0
+    - **系统属性**：ro.debuggable=0、persist.sys.usb.config=none、sys.usb.config/state=mtp
+      （1.x SystemPropertiesFake）
+    - **SIM 订阅**：`ISub$Stub$Proxy` getActiveSubscriptionInfoList/ForSimSlotIndex/
+      getActiveSubscriptionInfo → SubscriptionInfo mIccId/mNumber/mSubscriberId/mImsi
+    - **基站**：`ITelephony$Stub$Proxy.getAllCellInfo`（cid/lac/ci/tac）与 getCellLocation
+      （Bundle / CellIdentityGsm）；**定位 binder**：`ILocationManager$Stub$Proxy` 返回 Location
+      的方法
+    - **网络**：IPv6 末 3 字节每用户稳定扰动（1.x NetworkMockController）
+    - **OAID/广告 ID**：Settings 键 + 厂商 SDK（vivo IdentifierManager.getOAID /
+      heytap OpenIDSDK.getOaid / 华为 AdvertisingIdClient.getAdvertisingIdInfo /
+      bun MdidSdk.getOaid）
+    - **文件**：`/dev/ashmem<假boot_id> → /dev/ashmem<真boot_id>` 别名（1.x LinuxFileFake）
+    - 新字段（buildProfile/advertisingId/oaid/cid/lac）持久化；老指纹文件缺字段用 androidId
+      hash 稳定回退并回填
+    - e2eVenv 新增断言：Build/Settings/build.prop 跨用户不同、同用户稳定、一键新机后变化
   - 待补：无（P2 所列项已覆盖）。
 - [x] **P4 云端热发**：`project.yaml` `hotModule.url` → `ratel-config.json` hotModuleUrl；主进程
   异步拉取配置（沿用 1.x `{"status":0,"data":[{"fileHash","ossUrl","enable"}]}`），下载 +

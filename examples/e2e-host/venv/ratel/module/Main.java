@@ -59,6 +59,20 @@ public class Main extends RatelModule {
                 Log.i(TAG, "venv-bootid=" + readBootId());
                 sdcard();
                 size(activity);
+                Log.i(TAG, "venv-build=" + android.os.Build.MANUFACTURER + "|"
+                        + android.os.Build.BRAND + "|" + android.os.Build.MODEL + "|"
+                        + android.os.Build.DEVICE + "|" + android.os.Build.FINGERPRINT + "|"
+                        + android.os.Build.SERIAL + "|" + android.os.Build.ID + "|"
+                        + android.os.Build.DISPLAY);
+                Log.i(TAG, "venv-settings=" + android.provider.Settings.Secure.getString(
+                        activity.getContentResolver(),
+                        android.provider.Settings.Secure.ANDROID_ID)
+                        + "|" + android.provider.Settings.Secure.getString(
+                        activity.getContentResolver(), "advertising_id")
+                        + "|" + android.provider.Settings.Secure.getString(
+                        activity.getContentResolver(), "oaid"));
+                Log.i(TAG, "venv-buildprop=" + buildPropLine("ro.product.model")
+                        + "|" + buildPropLine("ro.build.fingerprint"));
             }
         });
     }
@@ -172,6 +186,21 @@ public class Main extends RatelModule {
         } catch (Throwable t) {
             return "ERR:" + t;
         }
+    }
+
+    private static String buildPropLine(String key) {
+        try (java.io.BufferedReader br = new java.io.BufferedReader(new java.io.InputStreamReader(
+                new FileInputStream("/system/build.prop"), "UTF-8"))) {
+            String line;
+            while ((line = br.readLine()) != null) {
+                if (line.startsWith(key + "=")) {
+                    return line.substring(key.length() + 1).trim();
+                }
+            }
+        } catch (Throwable t) {
+            return "ERR:" + t;
+        }
+        return "";
     }
 
     private static void write(File f, String s) {

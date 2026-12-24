@@ -163,6 +163,12 @@ native 侧 `__system_property_get` 同步 hook（ro.serialno 等，`nativeSetFak
 NetworkInterface.getAll）、LinuxFileFake 子集（boot_id / 网卡地址 / soc serial 重定向）、
 SdcardFake（/sdcard、/storage/emulated/0、/mnt/sdcard → 每用户 `<userDir>/sdcard/`）、
 SizeFake（ActivityManager.getMemoryInfo 内存总量、Os.statvfs f_blocks 偏移）。
+风控加强（对齐/超过 1.x）：Build 机型画像（Build.* / ro.product.* / ro.build.* /
+/system/build.prop 三处一致）、Settings NameValueCache（android_id/bluetooth_address/
+advertising_id/oaid/pps_oaid/adb_enabled=0）、ro.debuggable=0 与 USB 状态属性、
+SIM 订阅与基站 cid/lac、ILocationManager binder 定位、IPv6 末 3 字节扰动、
+/dev/ashmem boot_id 别名、OAID/广告 ID 厂商 SDK 钩子；`resetEnv` 一键新机清数据 + 重置全套指纹。
+指纹字段新增 buildProfile/advertisingId/oaid/cid/lac（老文件缺字段按 androidId hash 回退）。
 
 ### 云端热发（hotModule.url）
 

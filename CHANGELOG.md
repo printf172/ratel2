@@ -25,6 +25,16 @@
   + 重置设备指纹（删除 fake 目录，下次启动重新生成全部指纹），杀进程重启；MULTI 保留用户
   身份；manager 详情页「NEW DEVICE（一键新机）」按钮；e2eVenv step6 验证（用户不变、
   数据清空、指纹重置）
+- **envmock 风控加强**（对齐并超过 1.x envmock）：
+  - 整机画像一致：`Build.*` 机型字段 + `ro.product.*`/`ro.build.*` 系统属性 + native 属性 +
+    `/system/build.prop` 文件三处同步（8 套机型画像，每用户随机）
+  - `Settings$NameValueCache.getStringForUser`（1.x 同款入口）+ `NameValueTable.getString`：
+    android_id / bluetooth_address / advertising_id / oaid / pps_oaid / adb_enabled=0
+  - `ro.debuggable=0`、USB 调试状态属性（1.x SystemPropertiesFake）
+  - SIM 订阅列表（ISub：iccid/number/imsi）、基站 CellInfo/getCellLocation（cid/lac）、
+    ILocationManager binder 定位、IPv6 末 3 字节扰动、`/dev/ashmem` boot_id 别名
+  - OAID / 广告 ID：Settings 键 + 厂商 SDK（vivo/OPPO/华为/MTK MdidSdk）
+  - e2eVenv 增加 Build/Settings/build.prop 跨用户/同用户/一键新机断言（真机通过）
 - **真机验证**：Android 12（API 31，Xiaomi 22041216C，root）9 个 e2e 通过；其中 e2eManager
   的守护拉起因 MIUI 拦截跨应用唤醒（设备锁屏/未授「关联启动」）明确标 SKIP，其余断言通过
 - **文档**：`docs/restore-1x-features.md` P2/P3/P5 标记 `[x]`；`docs/project-yaml.md` INSTALL 语义；

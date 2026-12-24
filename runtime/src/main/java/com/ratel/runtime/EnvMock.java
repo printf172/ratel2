@@ -57,27 +57,22 @@ final class EnvMock {
                     + " path=" + dir);
             installTelephony(fp);
             installSettings(fp);
-            installBuild(fp);
+            installBuild(fp, dir);
             installSystemProperties(fp);
             installWifi(fp);
             installWifiSsid(fp);
             installLocation(fp);
+            installLocationBinder(fp);
             installMediaDrm(fp);
             installBinderProxies(fp);
+            installSubscriptionInfo(fp);
             installClock(fp);
-            try {
-                // native 侧系统属性伪装（__system_property_get）：Java SystemProperties hook 之外的路径
-                Natives.nativeSetFakeProperty("ro.serialno", fp.serial);
-                Natives.nativeSetFakeProperty("ro.boot.serialno", fp.serial);
-                Natives.nativeSetFakeProperty("ro.build.serial", fp.serial);
-            } catch (Throwable t) {
-                Bootstrap.log("envMock native property failed: " + t);
-            }
             installFileTime(apkPath, fp);
             installNetwork(fp);
             installLinuxFiles(pkg, dir, fp);
             installSdcard(pkg, dir);
             installSize(fp);
+            installOaidSdks(fp);
             Bootstrap.log("envMock: installed (persist=" + multi + ") serial=" + fp.serial);
         } catch (Throwable t) {
             Bootstrap.log("envMock init failed: " + t);
@@ -162,10 +157,9 @@ final class EnvMock {
                     void before(c.d param) {
                         Object[] args = param.c;
                         if (args != null && args.length >= 2) {
-                            if ("android_id".equals(args[1])) {
-                                param.a(fp.androidId);
-                            } else if ("bluetooth_address".equals(args[1])) {
-                                param.a(fp.mac);
+                            String v = settingsValue(args[1], fp);
+                            if (v != null) {
+                                param.a(v);
                             }
                         }
                     }
@@ -174,13 +168,76 @@ final class EnvMock {
         } catch (Throwable t) {
             Bootstrap.log("envMock settings failed: " + t);
         }
+        // 1.x SettingsFake：Settings$NameValueCache.getStringForUser（Settings.Secure/System/Global
+        // 的 Java 读取都经此），覆盖 direct getString 之外的所有调用方
+        try {
+            Class<?> nvc = Class.forName("android.provider.Settings$NameValueCache");
+            for (final Method m : nvc.getDeclaredMethods()) {
+                if (!"getStringForUser".equals(m.getName())) {
+                    continue;
+                }
+                RuntimeHook.hook(m, new Before() {
+                    @Override
+                    void before(c.d param) {
+                        Object[] args = param.c;
+                        if (args != null) {
+                            for (Object a : args) {
+                                if (a instanceof String) {
+                                    String v = settingsValue(a, fp);
+                                    if (v != null) {
+                                        param.a(v);
+                                        return;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                });
+            }
+        } catch (Throwable t) {
+            Bootstrap.log("envMock settings cache failed: " + t);
+        }
     }
 
-    // ---- Build.getSerial ----
+    private static String settingsValue(Object key, DeviceFingerprint fp) {
+        if (!(key instanceof String)) {
+            return null;
+        }
+        switch ((String) key) {
+            case "android_id":
+                return fp.androidId;
+            case "bluetooth_address":
+                return fp.mac;
+            case "advertising_id":
+                return fp.advertisingId;
+            case "oaid":
+            case "pps_oaid":
+                return fp.oaid;
+            case "adb_enabled":
+                return "0";
+            default:
+                return null;
+        }
+    }
 
-    private static void installBuild(final DeviceFingerprint fp) {
+    // ---- Build 机型字段 + Build.getSerial + build.prop 文件（增强：整机画像一致） ----
+
+    private static void installBuild(final DeviceFingerprint fp, File fakeDir) {
         try {
             Class<?> build = Class.forName("android.os.Build");
+            String[] p = fp.profile();
+            setStaticField(build, "BRAND", p[0]);
+            setStaticField(build, "MANUFACTURER", p[1]);
+            setStaticField(build, "MODEL", p[2]);
+            setStaticField(build, "DEVICE", p[3]);
+            setStaticField(build, "PRODUCT", p[4]);
+            setStaticField(build, "BOARD", p[5]);
+            setStaticField(build, "HARDWARE", p[6]);
+            setStaticField(build, "ID", p[7]);
+            setStaticField(build, "DISPLAY", p[8]);
+            setStaticField(build, "BOOTLOADER", p[9]);
+            setStaticField(build, "FINGERPRINT", p[10]);
+            setStaticField(build, "SERIAL", fp.serial);
             Method m = build.getMethod("getSerial");
             RuntimeHook.hook(m, new Before() {
                 @Override
@@ -188,14 +245,84 @@ final class EnvMock {
                     param.a(fp.serial);
                 }
             });
+            installBuildProp(fp, fakeDir);
         } catch (Throwable t) {
-            Bootstrap.log("envMock build.getSerial failed: " + t);
+            Bootstrap.log("envMock build failed: " + t);
         }
     }
 
-    // ---- SystemProperties（ro.serialno 等） ----
+    private static void setStaticField(Class<?> c, String name, String value) {
+        try {
+            java.lang.reflect.Field f = c.getDeclaredField(name);
+            f.setAccessible(true);
+            f.set(null, value);
+        } catch (Throwable t) {
+            Bootstrap.log("envMock build field " + name + " failed: " + t);
+        }
+    }
+
+    private static void installBuildProp(DeviceFingerprint fp, File fakeDir) {
+        try {
+            File fake = new File(fakeDir, "build.prop");
+            java.util.Map<String, String> map = propertyMap(fp);
+            StringBuilder sb = new StringBuilder();
+            java.util.Set<String> used = new java.util.HashSet<>();
+            File orig = new File("/system/build.prop");
+            boolean readOk = false;
+            if (orig.isFile() && orig.canRead()) {
+                try (java.io.BufferedReader br = new java.io.BufferedReader(
+                        new java.io.InputStreamReader(new java.io.FileInputStream(orig), "UTF-8"))) {
+                    String line;
+                    while ((line = br.readLine()) != null) {
+                        String t = line.trim();
+                        if (t.isEmpty() || t.startsWith("#")) {
+                            sb.append(line).append('\n');
+                            continue;
+                        }
+                        int eq = t.indexOf('=');
+                        if (eq > 0) {
+                            String k = t.substring(0, eq).trim();
+                            String v = map.get(k);
+                            if (v != null) {
+                                sb.append(k).append('=').append(v).append('\n');
+                                used.add(k);
+                                continue;
+                            }
+                        }
+                        sb.append(line).append('\n');
+                    }
+                    readOk = true;
+                }
+            }
+            for (java.util.Map.Entry<String, String> e : map.entrySet()) {
+                if (!used.contains(e.getKey())) {
+                    sb.append(e.getKey()).append('=').append(e.getValue()).append('\n');
+                }
+            }
+            if (!readOk) {
+                sb.append("# ratel fake build.prop\n");
+            }
+            try (java.io.FileOutputStream fo = new java.io.FileOutputStream(fake)) {
+                fo.write(sb.toString().getBytes("UTF-8"));
+            }
+            Natives.nativeRedirectFile("/system/build.prop", fake.getAbsolutePath());
+            Bootstrap.log("envMock: build.prop redirected -> " + fake);
+        } catch (Throwable t) {
+            Bootstrap.log("envMock build.prop failed: " + t);
+        }
+    }
+
+    // ---- SystemProperties（ro.serialno / 机型属性 / 调试状态）+ native __system_property_get ----
 
     private static void installSystemProperties(final DeviceFingerprint fp) {
+        final java.util.Map<String, String> fake = propertyMap(fp);
+        for (java.util.Map.Entry<String, String> e : fake.entrySet()) {
+            try {
+                Natives.nativeSetFakeProperty(e.getKey(), e.getValue());
+            } catch (Throwable t) {
+                Bootstrap.log("envMock native property " + e.getKey() + " failed: " + t);
+            }
+        }
         try {
             Class<?> sp = Class.forName("android.os.SystemProperties");
             for (final Method m : sp.getDeclaredMethods()) {
@@ -209,10 +336,9 @@ final class EnvMock {
                         if (args == null || args.length == 0 || !(args[0] instanceof String)) {
                             return;
                         }
-                        String key = (String) args[0];
-                        if ("ro.serialno".equals(key) || "ro.boot.serialno".equals(key)
-                                || "ro.build.serial".equals(key)) {
-                            param.a(fp.serial);
+                        String v = fake.get(args[0]);
+                        if (v != null) {
+                            param.a(v);
                         }
                     }
                 });
@@ -220,6 +346,32 @@ final class EnvMock {
         } catch (Throwable t) {
             Bootstrap.log("envMock system properties failed: " + t);
         }
+    }
+
+    private static java.util.Map<String, String> propertyMap(DeviceFingerprint fp) {
+        java.util.Map<String, String> map = new java.util.HashMap<>();
+        String[] p = fp.profile();
+        map.put("ro.product.brand", p[0]);
+        map.put("ro.product.manufacturer", p[1]);
+        map.put("ro.product.model", p[2]);
+        map.put("ro.product.device", p[3]);
+        map.put("ro.product.product", p[4]);
+        map.put("ro.product.board", p[5]);
+        map.put("ro.hardware", p[6]);
+        map.put("ro.build.id", p[7]);
+        map.put("ro.build.display.id", p[8]);
+        map.put("ro.boot.bootloader", p[9]);
+        map.put("ro.build.fingerprint", p[10]);
+        map.put("ro.serialno", fp.serial);
+        map.put("ro.boot.serialno", fp.serial);
+        map.put("ro.build.serial", fp.serial);
+        // 1.x SystemPropertiesFake：隐藏调试/USB 状态
+        map.put("ro.debuggable", "0");
+        map.put("persist.sys.usb.config", "none");
+        map.put("sys.usb.config", "mtp");
+        map.put("sys.usb.state", "mtp");
+        map.put("adb_enabled", "0");
+        return map;
     }
 
     // ---- WifiInfo.getMacAddress ----
@@ -531,6 +683,30 @@ final class EnvMock {
         } catch (Throwable t) {
             Bootstrap.log("envMock network interfaces failed: " + t);
         }
+        // 1.x NetworkMockController：修改 IPv6 地址末 3 字节（每用户稳定），避免 IPv6 前缀泄露
+        try {
+            Class<?> holder6 = Class.forName("java.net.Inet6Address$Inet6AddressHolder");
+            for (final Method m : holder6.getDeclaredMethods()) {
+                if (!"init".equals(m.getName()) || m.getParameterCount() != 2) {
+                    continue;
+                }
+                RuntimeHook.hook(m, new Before() {
+                    @Override
+                    void before(c.d param) {
+                        Object[] args = param.c;
+                        if (args != null && args.length == 2 && args[0] instanceof byte[]) {
+                            byte[] a = (byte[]) args[0];
+                            java.util.Random r = new java.util.Random(fp.androidId.hashCode() + 100);
+                            for (int i = 1; i <= 3 && i <= a.length; i++) {
+                                a[a.length - i] = (byte) (a[a.length - i] ^ r.nextInt(512));
+                            }
+                        }
+                    }
+                });
+            }
+        } catch (Throwable t) {
+            Bootstrap.log("envMock ipv6 skip: " + t);
+        }
     }
 
     // ---- 文件特征伪装（1.x LinuxFileFake 子集）：boot_id / 网卡地址 / soc 序列号 ----
@@ -539,8 +715,27 @@ final class EnvMock {
         try {
             File linuxDir = new File(fakeDir, "linux");
             linuxDir.mkdirs();
+            // 先读真实 boot_id（重定向安装后读到的就是假文件了）
+            String realBootId = "";
+            try (java.io.FileInputStream in = new java.io.FileInputStream(
+                    "/proc/sys/kernel/random/boot_id")) {
+                byte[] b = new byte[128];
+                int n = in.read(b);
+                if (n > 0) {
+                    realBootId = new String(b, 0, n, "UTF-8").trim();
+                }
+            } catch (Throwable ignored) {
+            }
             redirectContent(new File(linuxDir, "boot_id"),
                     "/proc/sys/kernel/random/boot_id", fp.bootId);
+            // 1.x LinuxFileFake：/dev/ashmem/<假 boot_id> → /dev/ashmem/<真 boot_id>
+            if (!realBootId.isEmpty()) {
+                try {
+                    Natives.nativeRedirectFile("/dev/ashmem" + fp.bootId,
+                            "/dev/ashmem" + realBootId);
+                } catch (Throwable ignored) {
+                }
+            }
             String[] netPaths = {
                     "/sys/class/net/eth0/address", "/sys/class/net/eth1/address",
                     "/sys/class/net/eth2/address", "/sys/class/net/wlan0/address",
@@ -733,6 +928,221 @@ final class EnvMock {
                 lu.setLong(packageInfo, fake);
             } else {
                 lu.setLong(packageInfo, last + (fake - first));
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    // ---- 旧版 LocationFake / TelephonyManagerFake / ISUB：binder 定位、基站信息、SIM 订阅列表 ----
+
+    private static void installLocationBinder(final DeviceFingerprint fp) {
+        try {
+            Class<?> ilm = Class.forName("android.location.ILocationManager$Stub$Proxy");
+            for (final Method m : ilm.getDeclaredMethods()) {
+                if (!"android.location.Location".equals(m.getReturnType().getName())) {
+                    continue;
+                }
+                RuntimeHook.hook(m, new Before() {
+                    @Override
+                    void before(c.d param) {
+                        try {
+                            android.location.Location loc = new android.location.Location("gps");
+                            loc.setLatitude(fp.latitude);
+                            loc.setLongitude(fp.longitude);
+                            loc.setAccuracy(10f);
+                            loc.setTime(System.currentTimeMillis());
+                            param.a(loc);
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                });
+            }
+        } catch (Throwable t) {
+            Bootstrap.log("envMock location binder skip: " + t);
+        }
+        try {
+            Class<?> tp = Class.forName("com.android.internal.telephony.ITelephony$Stub$Proxy");
+            for (final Method m : tp.getDeclaredMethods()) {
+                String n = m.getName();
+                if ("getAllCellInfo".equals(n)) {
+                    RuntimeHook.hook(m, new After() {
+                        @Override
+                        void after(c.d param) {
+                            Object r = param.d;
+                            if (r instanceof java.util.List) {
+                                for (Object ci : (java.util.List<?>) r) {
+                                    patchCellInfo(ci, fp);
+                                }
+                            }
+                        }
+                    });
+                } else if ("getCellLocation".equals(n)) {
+                    RuntimeHook.hook(m, new After() {
+                        @Override
+                        void after(c.d param) {
+                            patchCellLocation(param.d, fp);
+                        }
+                    });
+                }
+            }
+        } catch (Throwable t) {
+            Bootstrap.log("envMock cell info skip: " + t);
+        }
+    }
+
+    private static void patchCellInfo(Object cellInfo, DeviceFingerprint fp) {
+        if (cellInfo == null) {
+            return;
+        }
+        try {
+            Object identity = null;
+            try {
+                identity = cellInfo.getClass().getMethod("getCellIdentity").invoke(cellInfo);
+            } catch (Throwable ignored) {
+            }
+            if (identity == null) {
+                for (String fname : new String[]{"mCellIdentityGsm", "mCellIdentityLte",
+                        "mCellIdentityWcdma", "mCellIdentityCdma", "mCellIdentityNr"}) {
+                    try {
+                        java.lang.reflect.Field f = cellInfo.getClass().getField(fname);
+                        f.setAccessible(true);
+                        Object v = f.get(cellInfo);
+                        if (v != null) {
+                            identity = v;
+                            break;
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+            if (identity == null) {
+                return;
+            }
+            setIntField(identity, "mCid", fp.cid);
+            setIntField(identity, "mLac", fp.lac);
+            setIntField(identity, "mCi", fp.cid);
+            setIntField(identity, "mTac", fp.lac);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void patchCellLocation(Object result, DeviceFingerprint fp) {
+        if (result == null) {
+            return;
+        }
+        try {
+            if (result instanceof android.os.Bundle) {
+                android.os.Bundle b = (android.os.Bundle) result;
+                if (b.containsKey("cid")) {
+                    b.putInt("cid", fp.cid);
+                    b.putInt("lac", fp.lac);
+                }
+                return;
+            }
+            setIntField(result, "mCid", fp.cid);
+            setIntField(result, "mLac", fp.lac);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void setIntField(Object target, String name, int value) {
+        try {
+            java.lang.reflect.Field f = target.getClass().getDeclaredField(name);
+            f.setAccessible(true);
+            f.setInt(target, value);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void setStringField(Object target, String name, String value) {
+        try {
+            java.lang.reflect.Field f = target.getClass().getDeclaredField(name);
+            f.setAccessible(true);
+            f.set(target, value);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void installSubscriptionInfo(final DeviceFingerprint fp) {
+        try {
+            Class<?> isub = Class.forName("com.android.internal.telephony.ISub$Stub$Proxy");
+            for (final Method m : isub.getDeclaredMethods()) {
+                String n = m.getName();
+                if (!("getActiveSubscriptionInfoList".equals(n)
+                        || "getActiveSubscriptionInfoForSimSlotIndex".equals(n)
+                        || "getActiveSubscriptionInfo".equals(n))) {
+                    continue;
+                }
+                RuntimeHook.hook(m, new After() {
+                    @Override
+                    void after(c.d param) {
+                        Object r = param.d;
+                        if (r instanceof java.util.List) {
+                            for (Object o : (java.util.List<?>) r) {
+                                patchSubscriptionInfo(o, fp);
+                            }
+                        } else if (r != null) {
+                            patchSubscriptionInfo(r, fp);
+                        }
+                    }
+                });
+            }
+        } catch (Throwable t) {
+            Bootstrap.log("envMock subscription info skip: " + t);
+        }
+    }
+
+    private static void patchSubscriptionInfo(Object info, DeviceFingerprint fp) {
+        if (info == null || !"android.telephony.SubscriptionInfo".equals(info.getClass().getName())) {
+            return;
+        }
+        setStringField(info, "mIccId", fp.iccid);
+        setStringField(info, "mNumber", fp.line1Number);
+        setStringField(info, "mSubscriberId", fp.subscriberId);
+        setStringField(info, "mImsi", fp.subscriberId);
+    }
+
+    // ---- 旧版 MSAFake / OpenID：OAID、广告 ID（厂商 SDK 入口） ----
+
+    private static void installOaidSdks(final DeviceFingerprint fp) {
+        hookStaticReturn("com.vivo.deviceidentifiers.IdentifierManager", "getOAID", fp.oaid);
+        hookStaticReturn("com.heytap.openid.sdk.OpenIDSDK", "getOaid", fp.oaid);
+        hookStaticReturn("com.bun.miitmdid.core.MdidSdk", "getOaid", fp.oaid);
+        try {
+            Class<?> c = Class.forName("com.huawei.hms.ads.identifier.AdvertisingIdClient");
+            for (final Method m : c.getDeclaredMethods()) {
+                if (!"getAdvertisingIdInfo".equals(m.getName())) {
+                    continue;
+                }
+                RuntimeHook.hook(m, new After() {
+                    @Override
+                    void after(c.d param) {
+                        Object info = param.d;
+                        if (info == null) {
+                            return;
+                        }
+                        setStringField(info, "advertisingId", fp.advertisingId);
+                    }
+                });
+            }
+        } catch (Throwable ignored) {
+        }
+        Bootstrap.log("envMock: oaid/adid sdk hooks attempted");
+    }
+
+    private static void hookStaticReturn(String className, String methodName, final String value) {
+        try {
+            Class<?> c = Class.forName(className);
+            for (final Method m : c.getDeclaredMethods()) {
+                if (!methodName.equals(m.getName()) || !String.class.equals(m.getReturnType())) {
+                    continue;
+                }
+                RuntimeHook.hook(m, new Before() {
+                    @Override
+                    void before(c.d param) {
+                        param.a(value);
+                    }
+                });
             }
         } catch (Throwable ignored) {
         }
