@@ -184,7 +184,9 @@ getHotmoduleStatus / updateHotmoduleStatus / killMe / executeCmd / updateHookSta
 
 受管应用标记：toolchain 同时注入 meta-data `com.ratel.managed=true`（与 provider 同处）。
 `examples/manager`（`com.ratel.manager`）扫描该 meta-data（`getInstalledApplications` 须带
-`GET_META_DATA`，否则 metaData 为 null），列表 + 操作对话框，经 provider 做一机多号/模型控制。
+`GET_META_DATA`，否则 metaData 为 null），列表（标 `[守护中]`）+ 详情页 `AppDetailActivity`
+（状态、环境模型、一机多号用户、证书/假签名、热发/守护开关、定时任务、杀进程、无障碍），
+经 provider 做控制。e2e：`./gradlew :examples:e2e-host:e2eManager`。
 e2e：`./gradlew :examples:e2e-host:e2eManager`。
 
 定时任务：runtime `TaskScheduler`（主进程 Timer；任务存 state `scheduledTasks`；provider

@@ -8,6 +8,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity android:name=".AppDetailActivity" android:exported="false" />
         <service
             android:name=".RatelAccessibilityService"
             android:exported="false"

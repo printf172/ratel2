@@ -74,10 +74,12 @@ hiddenapibypass / 现有 native 文件重定向 / 模块加载）上重写这些
   - 验收：`e2eCtl`（adb `content call` 驱动：状态、executeCmd、switchEnv 重启后生效）全过。
   - manager app 轻量版（`examples/manager`，com.ratel.manager）：扫描带 `com.ratel.managed`
     meta-data（toolchain 注入，与 provider 同处）的受管应用；列表（守护中的 app 标
-    `[守护中]`）+ 操作对话框：查看状态 / 切换用户 / 添加·删除用户 / 切换环境模型 / 设置·清除
-    假签名 / 开启·关闭守护 / 热发开关 / 定时任务 / 取消定时任务 / 无障碍服务设置 / 杀死进程，
-    经 `<pkg>.ratel.control` provider 调用（守护集合走 manager 自己的 control provider）；
-    验收：`e2eManager`（manager 扫描到受管 app + 无障碍 + 守护 watch 集合）全过。
+    `[守护中]`）；点击进入详情页 `AppDetailActivity`：状态（模型/用户/进程/证书指纹/假签名）、
+    环境模型按钮（DISABLE/START_UP/INSTALL/MULTI）、一机多号用户列表（切换/删除/添加 +
+    禁用 API 切换开关）、证书/假签名设置与清除、热发开关、守护开关、定时任务列表/添加/取消、
+    杀死进程、无障碍服务设置；全部经 `<pkg>.ratel.control` provider 调用（守护集合走 manager
+    自己的 control provider）；验收：`e2eManager`（manager 扫描到受管 app + 无障碍 + 守护
+    watch 集合）全过 + 真机详情页冒烟（getStatus 成功渲染）。
   - 定时任务：runtime `TaskScheduler`（状态 `scheduledTasks`；控制通道 `scheduleTask` /
     `getScheduledTasks` / `cancelScheduledTasks`；action：switchEnv/addUser/removeUser/
     switchEnvModel/killMe/executeCmd；执行前先移除任务，避免杀进程后重启重复调度）。
