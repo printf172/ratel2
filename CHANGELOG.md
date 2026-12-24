@@ -24,6 +24,7 @@
   - `examples/manager`（com.ratel.manager）：扫描受管应用 + 操作对话框（状态/切换用户/增删用户/切换模型/杀进程）
   - 定时任务：runtime `TaskScheduler` + provider `scheduleTask`（switchEnv/addUser/removeUser/
     switchEnvModel/killMe/executeCmd）
+  - 无障碍服务：`RatelAccessibilityService`（手势/全局动作，群控自动化入口）
   - 验证：`e2eCtl`、`e2eManager`
 - **云端热发**（P4）
   - `project.yaml` `hotModule.url` → 主进程异步拉取配置、下载校验落盘、下次启动加载

@@ -66,7 +66,10 @@ hiddenapibypass / 现有 native 文件重定向 / 模块加载）上重写这些
     `getScheduledTasks` / `cancelScheduledTasks`；action：switchEnv/addUser/removeUser/
     switchEnvModel/killMe/executeCmd；执行前先移除任务，避免杀进程后重启重复调度）。
     验收：`e2eCtl` 断言调度 `switchEnv` 3 秒后生效。
-  - 待补：证书管理、无障碍服务、守护。
+  - 无障碍服务：`examples/manager` 的 `RatelAccessibilityService`（全局动作/手势 + 连接日志，
+    manifest 声明 BIND_ACCESSIBILITY_SERVICE + accessibility_service_config）；验收：`e2eManager`
+    经 adb 启用无障碍后断言 "RatelAccessibility connected"。
+  - 待补：证书管理、守护。
 - [~] **P5 Rposed/Xposed 兼容层 + SuperAppium** — Xposed 兼容层第一切片完成：
   - `de.robv.android.xposed.*`（plugin-base 源码，模块工程随源码编译）：IXposedHookLoadPackage /
     XC_MethodHook（MethodHookParam/Unhook）/ XC_MethodReplacement / XposedBridge

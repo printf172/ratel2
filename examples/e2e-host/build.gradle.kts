@@ -715,6 +715,19 @@ tasks.register("e2eManager") {
             if (!hit) failed = true
         }
         if (failed) throw GradleException("[e2e-manager] 断言失败（设备 $serial）")
+
+        // 无障碍服务：adb 启用 → 服务连接日志（群控自动化入口）
+        runCmd(adbPath, "-s", serial, "logcat", "-c")
+        runCmd(adbPath, "-s", serial, "shell", "settings", "put", "secure",
+            "enabled_accessibility_services",
+            "com.ratel.manager/com.ratel.manager.RatelAccessibilityService", capture = true)
+        runCmd(adbPath, "-s", serial, "shell", "settings", "put", "secure",
+            "accessibility_enabled", "1", capture = true)
+        Thread.sleep(4000)
+        val accLog = runCmd(adbPath, "-s", serial, "logcat", "-d", capture = true)
+        val accHit = accLog.contains("RatelAccessibility connected")
+        println("[e2e-manager] ${if (accHit) "PASS" else "FAIL"} 无障碍服务连接")
+        if (!accHit) throw GradleException("[e2e-manager] 无障碍服务未连接（设备 $serial）")
         println("[e2e-manager] 全链通过 (device=$serial)")
     }
 }

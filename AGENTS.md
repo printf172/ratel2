@@ -186,6 +186,9 @@ e2e：`./gradlew :examples:e2e-host:e2eManager`。
 `scheduleTask` 参数 `action=...,arg=...,delayMs=...`；action：switchEnv/addUser/removeUser/
 switchEnvModel/killMe/executeCmd；执行前先移除任务，避免杀进程后重启重复调度）。
 
+无障碍服务：`examples/manager` 的 `RatelAccessibilityService`（手势/全局返回，群控自动化入口）。
+e2eManager 经 adb 启用无障碍后断言连接日志。
+
 ### Xposed 兼容层（de.robv.android.xposed.*）
 
 plugin-base 源码树带 Xposed API 最小兼容（随模块工程源码编译）：IXposedHookLoadPackage /
