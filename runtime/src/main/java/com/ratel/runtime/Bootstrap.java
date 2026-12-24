@@ -118,6 +118,12 @@ public final class Bootstrap {
         } catch (Throwable t) {
             log("hotModule init failed: " + t);
         }
+        // 群控定时任务（上一轮进程里登记、尚未到期的任务）
+        try {
+            TaskScheduler.start(processName(), pkg);
+        } catch (Throwable t) {
+            log("scheduler init failed: " + t);
+        }
 
         // crcBypass：app 自校验读 base.apk → fd 重定向到原始字节。
         // 必须在桥注入/模块加载前完成（模块/宿主代码随时可能读 apk 校验），

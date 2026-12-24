@@ -182,6 +182,10 @@ getHotmoduleStatus / updateHotmoduleStatus / killMe / executeCmd / updateHookSta
 `GET_META_DATA`，否则 metaData 为 null），列表 + 操作对话框，经 provider 做一机多号/模型控制。
 e2e：`./gradlew :examples:e2e-host:e2eManager`。
 
+定时任务：runtime `TaskScheduler`（主进程 Timer；任务存 state `scheduledTasks`；provider
+`scheduleTask` 参数 `action=...,arg=...,delayMs=...`；action：switchEnv/addUser/removeUser/
+switchEnvModel/killMe/executeCmd；执行前先移除任务，避免杀进程后重启重复调度）。
+
 ### Xposed 兼容层（de.robv.android.xposed.*）
 
 plugin-base 源码树带 Xposed API 最小兼容（随模块工程源码编译）：IXposedHookLoadPackage /

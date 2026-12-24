@@ -22,6 +22,8 @@
 - **群控控制通道 + manager app**（P3）
   - 受管 app 注入 `content://<pkg>.ratel.control` provider（1.x AIDL 方法集）+ `com.ratel.managed` meta-data
   - `examples/manager`（com.ratel.manager）：扫描受管应用 + 操作对话框（状态/切换用户/增删用户/切换模型/杀进程）
+  - 定时任务：runtime `TaskScheduler` + provider `scheduleTask`（switchEnv/addUser/removeUser/
+    switchEnvModel/killMe/executeCmd）
   - 验证：`e2eCtl`、`e2eManager`
 - **云端热发**（P4）
   - `project.yaml` `hotModule.url` → 主进程异步拉取配置、下载校验落盘、下次启动加载

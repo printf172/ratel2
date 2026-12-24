@@ -521,6 +521,19 @@ tasks.register("e2eCtl") {
         Thread.sleep(6000)
         val log = logs()
         expect(log, "virtualEnv: model=MULTI user=user_1", "switchEnv 重启后生效")
+
+        // 群控定时任务：3 秒后切到 sched_user（到点杀进程，重启后校验）
+        clearLogs()
+        val sched = call("scheduleTask", "action=switchEnv,arg=sched_user,delayMs=3000")
+        expect(sched, "true", "scheduleTask 登记")
+        Thread.sleep(6000)
+        val mid = logs()
+        expect(mid, "scheduler: execute switchEnv sched_user", "调度任务执行")
+        clearLogs()
+        launch()
+        Thread.sleep(6000)
+        val log2 = logs()
+        expect(log2, "virtualEnv: model=MULTI user=sched_user", "调度任务 switchEnv 重启后生效")
         println("[e2e-ctl] 全链通过 (device=$serial)")
     }
 }

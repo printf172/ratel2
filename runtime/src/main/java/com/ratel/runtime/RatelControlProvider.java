@@ -74,6 +74,13 @@ public final class RatelControlProvider extends ContentProvider {
                 return exec(arg);
             case "updateHookStatus":
                 return "true";
+            case "scheduleTask":
+                return String.valueOf(TaskScheduler.submit(arg));
+            case "getScheduledTasks":
+                return VirtualEnvRuntime.getState("scheduledTasks", "[]");
+            case "cancelScheduledTasks":
+                VirtualEnvRuntime.setState("scheduledTasks", "[]");
+                return "true";
             default:
                 return "error: unknown method " + method;
         }
