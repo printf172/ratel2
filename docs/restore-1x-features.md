@@ -55,7 +55,10 @@ hiddenapibypass / 现有 native 文件重定向 / 模块加载）上重写这些
     IXposedHookLoadPackage 入口并构造 LoadPackageParam 回调；`i` 增 unhook 转发；
   - 模块工程 proguard keep `de.robv.android.xposed.**`；plugin-base compileOnly 加 android.jar；
   - 验收：`e2eXposed`（Xposed 模块入口 + XposedHelpers.findAndHookMethod 生效）全过。
-  - 待补：Rposed（com.virjar.ratel.api.rposed.*）别名包、SuperAppium、构造器 hook。
+  - Rposed 别名包已补（`com.virjar.ratel.api.rposed.*`：IRposedHookLoadPackage / RC_MethodHook /
+    RC_MethodReplacement / RposedBridge / RposedHelpers / callbacks.RCallback、RC_LoadPackage）；
+    runtime 同时识别两种入口；验收：`e2eRposed` 全过。
+  - 待补：SuperAppium、构造器 hook、invokeOriginalMethod。
 
 ## 1. 旧版被砍功能清单（含出处）
 

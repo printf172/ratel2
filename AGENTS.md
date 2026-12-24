@@ -186,6 +186,10 @@ LoadPackageParam 回调；模块工程 proguard keep `de.robv.android.xposed.**`
 plugin-base compileOnly 加 android.jar。构造器 hook 不支持（打日志返回空）。
 e2e：`./gradlew :examples:e2e-host:e2eXposed`。
 
+Rposed 别名包（`com.virjar.ratel.api.rposed.*`）同源提供：IRposedHookLoadPackage /
+RC_MethodHook / RC_MethodReplacement / RposedBridge / RposedHelpers / callbacks.RCallback、
+RC_LoadPackage。ModuleLoader 同时识别 Xposed 与 Rposed 两种入口。e2e：`e2eRposed`。
+
 ### Split APK（集合保持，禁合并）
 
 不做 arsc/dex/manifest 合并（bug 海）。只手术 base，其余 split 原样重签
@@ -230,6 +234,7 @@ init 生成标准 gradle 工程，全部产物走 AGP 标准链路（禁手写 d
 ./gradlew :examples:e2e-host:e2eHot         # 云端热发全链（本地 HttpServer，需设备）
 ./gradlew :examples:e2e-host:e2eCtl         # 群控控制通道（content call 驱动，需设备）
 ./gradlew :examples:e2e-host:e2eXposed      # Xposed 兼容层（旧模块入口 + hook，需设备）
+./gradlew :examples:e2e-host:e2eRposed      # Rposed 兼容层（1.x 入口 + hook，需设备）
 ```
 
 - 环境：JDK 17+ / android-37 / NDK 30.0.16248370 / CMake 3.31.6。runtime 为 AGP

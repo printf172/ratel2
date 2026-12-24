@@ -152,6 +152,9 @@ public final class GradleWorkspaceGenerator {
                 # Xposed 兼容层：runtime 按类名检测 IXposedHookLoadPackage / LoadPackageParam
                 -keep class de.robv.android.xposed.** { *; }
 
+                # Rposed 兼容层：runtime 按类名检测 IRposedHookLoadPackage / LoadPackageParam
+                -keep class com.virjar.ratel.api.rposed.** { *; }
+
                 # plugin-base 门面与 api 引用不 keep——随模块混淆（单字符 api 层无特征，
                 # 门面类混淆后业务代码依旧自洽）；api 层 compileOnly 不进模块 dex
                 """ + "-dontwarn com.ratel.api.**\n" 
@@ -222,6 +225,16 @@ public final class GradleWorkspaceGenerator {
             "de/robv/android/xposed/XposedHelpers.java",
             "de/robv/android/xposed/callbacks/XCallback.java",
             "de/robv/android/xposed/callbacks/XC_LoadPackage.java",
+            // Rposed 兼容层（1.x 模块 API 别名包）
+            "com/virjar/ratel/api/rposed/IRposedMod.java",
+            "com/virjar/ratel/api/rposed/IRposedHookLoadPackage.java",
+            "com/virjar/ratel/api/rposed/RC_MethodHook.java",
+            "com/virjar/ratel/api/rposed/RC_MethodReplacement.java",
+            "com/virjar/ratel/api/rposed/RposedBridge.java",
+            "com/virjar/ratel/api/rposed/RposedHelpers.java",
+            "com/virjar/ratel/api/rposed/callbacks/RCallback.java",
+            "com/virjar/ratel/api/rposed/callbacks/RC_LoadPackage.java",
+            "com/virjar/ratel/api/rposed/callbacks/IRUnhook.java",
     };
 
     private static void releasePluginBaseSources(ProjectLayout layout) throws IOException {

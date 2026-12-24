@@ -191,17 +191,27 @@ final class ModuleLoader {
     }
 
     /**
-     * Xposed 兼容入口：de.robv.android.xposed.IXposedHookLoadPackage（旧 Xposed/Rposed 模块
-     * 原样接入）。反射实现——runtime 不依赖 compat 类，只按类名/接口检测。
+     * 兼容入口：Xposed（de.robv.android.xposed.IXposedHookLoadPackage）与 Rposed
+     * （com.virjar.ratel.api.rposed.IRposedHookLoadPackage）。反射实现——runtime 不依赖
+     * compat 类，只按类名/接口检测。
      */
     private static boolean tryXposedEntry(Object instance, ClassLoader moduleCl, b param) {
+        return tryExternalEntry(instance, moduleCl, param,
+                "de.robv.android.xposed.IXposedHookLoadPackage",
+                "de.robv.android.xposed.callbacks.XC_LoadPackage$LoadPackageParam")
+                || tryExternalEntry(instance, moduleCl, param,
+                "com.virjar.ratel.api.rposed.IRposedHookLoadPackage",
+                "com.virjar.ratel.api.rposed.callbacks.RC_LoadPackage$LoadPackageParam");
+    }
+
+    private static boolean tryExternalEntry(Object instance, ClassLoader moduleCl, b param,
+                                            String ifaceName, String paramClassName) {
         try {
             Class<?> iface;
             Class<?> lppCls;
             try {
-                iface = Class.forName("de.robv.android.xposed.IXposedHookLoadPackage", false, moduleCl);
-                lppCls = Class.forName("de.robv.android.xposed.callbacks.XC_LoadPackage$LoadPackageParam",
-                        false, moduleCl);
+                iface = Class.forName(ifaceName, false, moduleCl);
+                lppCls = Class.forName(paramClassName, false, moduleCl);
             } catch (ClassNotFoundException e) {
                 return false;
             }
@@ -217,7 +227,7 @@ final class ModuleLoader {
             handle.invoke(instance, lpp);
             return true;
         } catch (Throwable t) {
-            Bootstrap.log("xposed entry 失败: " + t);
+            Bootstrap.log("compat entry 失败: " + ifaceName + " -> " + t);
             return false;
         }
     }

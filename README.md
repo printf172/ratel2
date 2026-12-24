@@ -239,6 +239,7 @@ ratel 2.0 是 [ratel（平头哥）](https://github.com/virjarRatel/ratel-core) 
 > 群控控制通道已恢复：`content://<pkg>.ratel.control`（`content call` 驱动）。
 > Xposed 兼容层已恢复：模块可直接实现 `de.robv.android.xposed.IXposedHookLoadPackage`
 > + `XposedHelpers.findAndHookMethod` 等常用 API。
+> Rposed 兼容层已恢复：`com.virjar.ratel.api.rposed.*`（1.x 模块入口与 hook API 别名包）。
 
 ## 使用边界
 
