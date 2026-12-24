@@ -811,3 +811,59 @@ tasks.register("e2eManager") {
         println("[e2e-manager] 全链通过 (device=$serial)")
     }
 }
+
+/**
+ * SuperAppium e2e：模块用 1.x UI XPath 引擎对当前 Activity 的 View 树求值。
+ */
+tasks.register("e2eSuperAppium") {
+    group = "ratel"
+    dependsOn(":toolchain:installDist", "assembleRelease")
+    outputs.upToDateWhen { false }
+
+    doLast {
+        var serial: String? = System.getenv("ANDROID_SERIAL")?.takeIf { it.isNotBlank() }
+        if (serial == null) {
+            serial = runCmd(adbPath, "devices", capture = true).lines()
+                .filter { it.endsWith("\tdevice") }
+                .firstOrNull()?.substringBefore("\t")
+        }
+        if (serial == null) {
+            println("[e2e-superappium] 无已连接设备，跳过")
+            return@doLast
+        }
+        println("[e2e-superappium] 目标设备: $serial")
+
+        val ratelBin = File(rootProject.projectDir, "toolchain/build/install/ratel/bin/ratel").absolutePath
+        val origin = File(project.buildDir, "outputs/apk/release/e2e-host-release.apk")
+        val ws = File(project.buildDir, "e2e-superappium-ws")
+        ws.deleteRecursively()
+        runCmd(ratelBin, "init", origin.absolutePath, "-o", ws.absolutePath)
+        File(ws, "module/src/main/java/ratel/module/Main.java").writeText(
+            File(project.projectDir, "superappium/ratel/module/Main.java").readText()
+        )
+        runCmd("./gradlew", "ratelBuild", "-q", dir = ws)
+        val outApk = File(ws, "out").listFiles { f: File -> f.name.endsWith("-ratel.apk") }!!.first()
+        try {
+            runCmd(adbPath, "-s", serial, "uninstall", "com.ratel.e2ehost", capture = true)
+        } catch (e: Exception) {
+            println("[e2e-superappium] uninstall 跳过")
+        }
+        runCmd(adbPath, "-s", serial, "install", outApk.absolutePath)
+        runCmd(adbPath, "-s", serial, "logcat", "-c")
+        runCmd(adbPath, "-s", serial, "shell", "am", "start", "-n",
+            "com.ratel.e2ehost/.MainActivity", capture = true)
+        var log = ""
+        val deadline = System.currentTimeMillis() + 30000
+        while (System.currentTimeMillis() < deadline) {
+            Thread.sleep(500)
+            log = runCmd(adbPath, "-s", serial, "logcat", "-d", capture = true)
+            if (log.contains("RatelSuperAppium")) break
+        }
+        val m = Regex("superappium xpath nodes=(\\d+)").find(log)
+        val nodes = m?.groupValues?.get(1)?.toIntOrNull() ?: -1
+        val failed = log.contains("superappium failed:")
+        println("[e2e-superappium] ${if (nodes > 0 && !failed) "PASS" else "FAIL"} xpath nodes=$nodes failed=$failed")
+        if (nodes <= 0 || failed) throw GradleException("[e2e-superappium] 断言失败（设备 $serial）")
+        println("[e2e-superappium] 全链通过 (device=$serial)")
+    }
+}

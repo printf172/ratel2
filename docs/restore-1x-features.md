@@ -103,7 +103,13 @@ hiddenapibypass / 现有 native 文件重定向 / 模块加载）上重写这些
     `Natives.nativeHookConstructor` / `nativeUnhookConstructor`；`HookerAdapter.target` 改
     `Executable`；Xposed/Rposed `hookMethod` 支持 `Constructor`、`hookAllConstructors` 真正实现；
     e2eXposed 构造器 before/after 断言通过。
-  - 待补：SuperAppium。
+  - SuperAppium 已移植：plugin-base 源码树新增 `com/virjar/ratel/api/extension/superappium`
+    （146 个类；去掉依赖外部 sekiro 的 `sekiro/` 可选子包；fastjson 改 `org.json`；
+    补最小 `external.org.apache.commons.lang3` StringUtils/NumberUtils/BooleanUtils 与
+    `com.virjar.ratel.api.inspect.Lists`；宿主 Context 用 `SuperAppium.context()` 从
+    ActivityThread 懒加载）。工作区释放改为 plugin-base 源码清单
+    （`writeSourcesManifest` → `plugin-base-sources.txt`，不再硬编码文件列表）。
+    验收：`e2eSuperAppium`（View 树 XPath 求值 nodes>0）通过。
 
 验证矩阵：API 37 模拟器全套 e2e 通过；API 33 模拟器全套 e2e 通过
 （e2e / e2eVenv / e2eHot / e2eCtl / e2eXposed / e2eRposed / e2eManager）。
@@ -242,6 +248,7 @@ hiddenapibypass / 现有 native 文件重定向 / 模块加载）上重写这些
 | 云端热发 | hotModule.url → 拉取/下载/校验/落盘/下次启动加载 + 定时刷新 | e2eHot |
 | 兼容层 | `de.robv.android.xposed.*`、`com.virjar.ratel.api.rposed.*`、
   invokeOriginalMethod、构造器 hook | e2eXposed / e2eRposed |
+| SuperAppium | 1.x UI XPath 引擎（146 类，去 sekiro 子包，最小 commons/inspect 兼容） | e2eSuperAppium |
 
 ### 已知未恢复（设计决策 / 现实限制）
 
@@ -250,7 +257,4 @@ hiddenapibypass / 现有 native 文件重定向 / 模块加载）上重写这些
 - **P3 manager 证书管理**：只读展示已恢复（getStatus 返回原始证书数量/SHA-256，manager
   "查看状态" 对话框展示）；设备端 fake signature 写入/管理未恢复（ratel2 签名体系为
   构建期 toolchain 提取原始证书）。
-- **P5 SuperAppium**：150 个类（UI XPath 引擎，可选扩展），依赖旧 commons-lang3/inspect 工具类，
-  未移植。
-
 > 验证矩阵：API 37 模拟器全套 e2e 通过；API 33 模拟器全套 e2e 通过。

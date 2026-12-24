@@ -238,7 +238,20 @@ public final class GradleWorkspaceGenerator {
     };
 
     private static void releasePluginBaseSources(ProjectLayout layout) throws IOException {
-        for (String rel : PLUGIN_BASE_SOURCES) {
+        java.util.List<String> sources = new java.util.ArrayList<>();
+        byte[] manifest = readResource("plugin-base-sources.txt");
+        if (manifest != null) {
+            for (String line : new String(manifest, java.nio.charset.StandardCharsets.UTF_8).split("\n")) {
+                String p = line.trim();
+                if (!p.isEmpty()) {
+                    sources.add(p);
+                }
+            }
+        } else {
+            // 兜底：老布局无清单时用静态列表
+            sources.addAll(java.util.Arrays.asList(PLUGIN_BASE_SOURCES));
+        }
+        for (String rel : sources) {
             byte[] data = readResource(rel);
             if (data == null) {
                 throw new IOException("toolchain 资源缺失: " + rel

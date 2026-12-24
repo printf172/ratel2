@@ -33,3 +33,23 @@ dependencies {
     // 是 Java 8 字节码（class 52），与 options.release=8 兼容。
     compileOnly(files(androidJar))
 }
+
+// 工作区释放清单：src/main/java 下全部 .java 相对路径。toolchain 把它打包为资源
+// plugin-base-sources.txt，init 时按清单释放进模块工程（避免 toolchain 侧硬编码 150+ 文件）。
+val writeSourcesManifest = tasks.register("writeSourcesManifest") {
+    val srcDir = file("src/main/java")
+    val manifest = layout.buildDirectory.file("generated/plugin-base-sources.txt")
+    inputs.dir(srcDir)
+    outputs.file(manifest)
+    doLast {
+        val files = fileTree(srcDir) { include("**/*.java") }.files
+            .map { it.relativeTo(srcDir).path.replace('\\', '/') }
+            .sorted()
+        val target = manifest.get().asFile
+        target.parentFile.mkdirs()
+        target.writeText(files.joinToString("\n") + "\n")
+    }
+}
+tasks.named("jar") {
+    dependsOn(writeSourcesManifest)
+}

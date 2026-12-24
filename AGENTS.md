@@ -212,6 +212,13 @@ Rposed 别名包（`com.virjar.ratel.api.rposed.*`）同源提供：IRposedHookL
 RC_MethodHook / RC_MethodReplacement / RposedBridge / RposedHelpers / callbacks.RCallback、
 RC_LoadPackage。ModuleLoader 同时识别 Xposed 与 Rposed 两种入口。e2e：`e2eRposed`。
 
+SuperAppium（1.x UI XPath 引擎）已移植到 plugin-base 源码树
+`com/virjar/ratel/api/extension/superappium`（146 类，去 sekiro 子包；fastjson→org.json；
+最小 commons-lang3/inspect 兼容；宿主 Context 用 `SuperAppium.context()` 懒加载）。
+工作区释放改为 plugin-base 源码清单（`writeSourcesManifest` → 资源
+`plugin-base-sources.txt`，`GradleWorkspaceGenerator.releasePluginBaseSources` 按清单释放）。
+e2e：`e2eSuperAppium`。
+
 ### Split APK（集合保持，禁合并）
 
 不做 arsc/dex/manifest 合并（bug 海）。只手术 base，其余 split 原样重签
@@ -257,6 +264,7 @@ init 生成标准 gradle 工程，全部产物走 AGP 标准链路（禁手写 d
 ./gradlew :examples:e2e-host:e2eCtl         # 群控控制通道（content call 驱动，需设备）
 ./gradlew :examples:e2e-host:e2eXposed      # Xposed 兼容层（旧模块入口 + hook，需设备）
 ./gradlew :examples:e2e-host:e2eRposed      # Rposed 兼容层（1.x 入口 + hook，需设备）
+./gradlew :examples:e2e-host:e2eSuperAppium # SuperAppium UI XPath 引擎（需设备）
 ./gradlew :examples:e2e-host:e2eManager     # manager 扫描受管应用（需设备）
 ```
 

@@ -24,6 +24,8 @@ sourceSets {
         resources.srcDir(project(":runtime").layout.buildDirectory.dir("distribution/ratel"))
         resources.srcDir(project(":module-api:api").layout.buildDirectory.dir("dist-sdk"))
         resources.srcDir(project(":module-api:plugin-base").layout.buildDirectory.dir("dist-sdk"))
+        // plugin-base 源码释放清单（writeSourcesManifest 生成）
+        resources.srcDir(project(":module-api:plugin-base").layout.buildDirectory.dir("generated"))
         // native API 头文件单一源头（module-api/native，资源布局 ratel/native/）
         resources.srcDir(rootProject.layout.projectDirectory.dir("module-api/native"))
         // plugin-base 源码（init 释放进工作区模块工程——可读可改；文件清单见
@@ -35,6 +37,7 @@ tasks.named("processResources") {
     dependsOn(project(":runtime").tasks.named("buildRuntime"))
     dependsOn(project(":module-api:api").tasks.named("sdkJar"))
     dependsOn(project(":module-api:plugin-base").tasks.named("jar"))
+    dependsOn(project(":module-api:plugin-base").tasks.named("writeSourcesManifest"))
 }
 
 dependencies {

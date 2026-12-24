@@ -49,6 +49,24 @@ public final class XposedHelpers {
         return findMethodExactOrNull(clazz, methodName, parameterTypes);
     }
 
+    public static Constructor<?> findConstructorExact(Class<?> clazz, Object... parameterTypes) {
+        Constructor<?> c = findConstructorExactOrNull(clazz, parameterTypes);
+        if (c == null) {
+            throw new NoSuchMethodError(clazz.getName() + ".<init>");
+        }
+        return c;
+    }
+
+    private static Constructor<?> findConstructorExactOrNull(Class<?> clazz, Object... parameterTypes) {
+        for (Constructor<?> c : clazz.getDeclaredConstructors()) {
+            if (matches(c.getParameterTypes(), parameterTypes)) {
+                c.setAccessible(true);
+                return c;
+            }
+        }
+        return null;
+    }
+
     private static Method findMethodExactOrNull(Class<?> clazz, String methodName, Object... parameterTypes) {
         for (Class<?> c = clazz; c != null; c = c.getSuperclass()) {
             for (Method m : c.getDeclaredMethods()) {
@@ -89,6 +107,14 @@ public final class XposedHelpers {
             return null;
         }
         return XposedBridge.hookMethod(m, callback);
+    }
+
+    /** 构造器 hook（Xposed API）。 */
+    public static XC_MethodHook.Unhook findAndHookConstructor(Class<?> clazz,
+                                                              Object... parameterTypesAndCallback) {
+        XC_MethodHook callback = callbackOf(parameterTypesAndCallback);
+        Object[] types = typesOf(parameterTypesAndCallback);
+        return XposedBridge.hookMethod(findConstructorExact(clazz, types), callback);
     }
 
     private static XC_MethodHook callbackOf(Object[] parameterTypesAndCallback) {

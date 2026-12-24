@@ -43,7 +43,10 @@
     Xposed/Rposed hookMethod / hookAllConstructors 支持 Constructor）
   - ModuleLoader 识别两种外部入口并回调；模块工程 proguard keep 兼容类
   - 验证：`e2eXposed`、`e2eRposed`
+- **SuperAppium UI XPath 引擎**（P5）
+  - plugin-base 源码树移植 146 个类（去 sekiro 子包；fastjson 改 org.json；最小 commons/inspect 兼容）
+  - 工作区释放改为 plugin-base 源码清单（writeSourcesManifest → plugin-base-sources.txt）
+  - 验证：`e2eSuperAppium`
 - **验证矩阵**：API 37 模拟器全套 e2e 通过；API 33 模拟器全套 e2e 通过
   （e2e / e2eVenv / e2eHot / e2eCtl / e2eXposed / e2eRposed / e2eManager）
-- **已知未恢复**（详见 docs/restore-1x-features.md §8）：SdcardFake/SizeFake 等；证书写入管理；
-  SuperAppium。
+- **已知未恢复**（详见 docs/restore-1x-features.md §8）：SdcardFake/SizeFake 等；证书写入管理。

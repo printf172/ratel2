@@ -36,6 +36,11 @@ public final class RposedHelpers {
         return XposedHelpers.findMethodExactIfExists(clazz, methodName, parameterTypes);
     }
 
+    public static java.lang.reflect.Constructor<?> findConstructorExact(Class<?> clazz,
+                                                                        Object... parameterTypes) {
+        return XposedHelpers.findConstructorExact(clazz, parameterTypes);
+    }
+
     // ---- hook ----
 
     public static RC_MethodHook.Unhook findAndHookMethod(Class<?> clazz, String methodName,
@@ -60,6 +65,15 @@ public final class RposedHelpers {
             return null;
         }
         return RposedBridge.hookMethod(m, callback);
+    }
+
+    /** 构造器 hook（1.x API）。 */
+    public static RC_MethodHook.Unhook findAndHookConstructor(Class<?> clazz,
+                                                              Object... parameterTypesAndCallback) {
+        RC_MethodHook callback = callbackOf(parameterTypesAndCallback);
+        Object[] types = typesOf(parameterTypesAndCallback);
+        return RposedBridge.hookMethod(
+                XposedHelpers.findConstructorExact(clazz, types), callback);
     }
 
     public static Set<RC_MethodHook.Unhook> hookAllMethods(Class<?> clazz, String methodName,
