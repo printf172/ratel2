@@ -27,6 +27,12 @@ final class Natives {
     /** 文件级重定向（crcBypass）：open(origPath) 实际打开 newPath。 */
     static native boolean nativeRedirectFile(String origPath, String newPath);
 
+    /** 目录级重定向（一机多号）：fromDir 前缀下的访问映射到 toDir。 */
+    static native boolean nativeRedirectDir(String fromDir, String toDir);
+
+    /** 白名单前缀：命中路径不参与重定向（runtime 自身目录等）。 */
+    static native boolean nativeWhitelistDir(String path);
+
     /** 重定向豁免（runtime 内部读 patched apk 时挂起重定向）。 */
     static native boolean nativeRedirectSuspend();
 

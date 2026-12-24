@@ -210,6 +210,7 @@ public final class GradleWorkspaceGenerator {
             "com/ratel/plugin/HostApp.java",
             "com/ratel/plugin/RatelModule.java",
             "com/ratel/plugin/Unhook.java",
+            "com/ratel/plugin/VirtualEnv.java",
     };
 
     private static void releasePluginBaseSources(ProjectLayout layout) throws IOException {

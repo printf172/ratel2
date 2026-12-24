@@ -17,4 +17,34 @@ public class i {
     public static c.e a(Method target, c handler) {
         return h.a.a(target, handler);
     }
+
+    /** 语义：nowUser()——当前虚拟环境用户。 */
+    public static String b() {
+        return h.b.a();
+    }
+
+    /** 语义：availableUserSet()——可用用户集合。 */
+    public static java.util.Set<String> c() {
+        return h.b.b();
+    }
+
+    /** 语义：switchEnv(userId)——切换用户（重启进程生效）。 */
+    public static boolean d(String userId) {
+        return h.b.c(userId);
+    }
+
+    /** 语义：removeUser(userId)——删除用户。 */
+    public static boolean e(String userId) {
+        return h.b.d(userId);
+    }
+
+    /** 语义：addUser(userId)——登记用户。 */
+    public static boolean f(String userId) {
+        return h.b.e(userId);
+    }
+
+    /** 语义：getVirtualEnvModel()——DISABLE / START_UP / INSTALL / MULTI。 */
+    public static String g() {
+        return h.b.f();
+    }
 }

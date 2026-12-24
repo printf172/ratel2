@@ -26,6 +26,8 @@ static bool g_inited = false;
 // ratel_native.cpp 提供（模块原生入口桥）
 extern "C" JNIEXPORT jboolean JNICALL impl_nativeModuleInit(JNIEnv *env, jclass, jstring soPath);
 extern "C" JNIEXPORT jboolean JNICALL impl_nativeRedirectFile(JNIEnv *env, jclass, jstring origPath, jstring newPath);
+extern "C" JNIEXPORT jboolean JNICALL impl_nativeRedirectDir(JNIEnv *env, jclass, jstring fromDir, jstring toDir);
+extern "C" JNIEXPORT jboolean JNICALL impl_nativeWhitelistDir(JNIEnv *env, jclass, jstring path);
 extern "C" JNIEXPORT jboolean JNICALL impl_nativeRedirectSuspend(JNIEnv *env, jclass);
 extern "C" JNIEXPORT jboolean JNICALL impl_nativeRedirectResume(JNIEnv *env, jclass);
 
@@ -380,6 +382,8 @@ Java_com_ratel_runtime_RatelJNI_registerNatives(JNIEnv *env, jclass, jstring cla
         {"nativeInit", "()Z", (void *) impl_nativeInit},
         {"nativeModuleInit", "(Ljava/lang/String;)Z", (void *) impl_nativeModuleInit},
         {"nativeRedirectFile", "(Ljava/lang/String;Ljava/lang/String;)Z", (void *) impl_nativeRedirectFile},
+        {"nativeRedirectDir", "(Ljava/lang/String;Ljava/lang/String;)Z", (void *) impl_nativeRedirectDir},
+        {"nativeWhitelistDir", "(Ljava/lang/String;)Z", (void *) impl_nativeWhitelistDir},
         {"nativeRedirectSuspend", "()Z", (void *) impl_nativeRedirectSuspend},
         {"nativeRedirectResume", "()Z", (void *) impl_nativeRedirectResume},
         {"nativeHookMethod",

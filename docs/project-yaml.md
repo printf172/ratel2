@@ -27,6 +27,8 @@ modules:
 
 crcBypass: false                  # apk 完整性校验对抗（origin apk 全量内嵌，体积翻倍）
 
+virtualEnvModel: DISABLE          # 虚拟环境/一机多号：DISABLE | START_UP | INSTALL | MULTI
+
 runtime:
   version: none                   # 预留
 ```
@@ -69,3 +71,20 @@ runtime:
 
 java 混编编译需要宿主类的 stub（签名闭包）。工程任务链按 `app-patch/` 源码的 import
 自动播种；当你需要引用未被 import 的类（如反射目标、注解类）时手动追加 glob。
+
+### virtualEnvModel
+
+虚拟环境 / 一机多号（ratel 1.x `VirtualEnv` 能力在 2.0 上的重建）：
+
+- **DISABLE**（默认）：关闭。
+- **START_UP**：每次启动清空 app 数据（保留 `files/ratel/` 与 `lib/`）。
+- **MULTI**：一机多号。按 `userId` 隔离数据目录：
+  `/data/user/0/<pkg>/`、`/data/data/<pkg>/`、`/data/user_de/0/<pkg>/`
+  libc 层重定向到 `/data/data/<pkg>/files/ratel/users/<userId>/{data,de}/`，
+  Java 侧路径不变。切换用户写状态并杀进程，重启生效。
+- **INSTALL**：预留（当前等同 DISABLE；设备指纹切换属 envmock）。
+
+MULTI 的运行时可切换用户见模块 API `com.ratel.plugin.VirtualEnv`
+（`currentUser() / availableUsers() / switchUser() / addUser() / removeUser()`）。
+运行时不接受 API 切换时可把状态文件 `state.properties` 的 `disableApiSwitch` 置 true
+（`/data/data/<pkg>/files/ratel/state.properties`）。

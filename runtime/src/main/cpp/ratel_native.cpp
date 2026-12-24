@@ -5,11 +5,15 @@
 #include <android/log.h>
 
 #include <dlfcn.h>
+#include <dirent.h>
 #include <fcntl.h>
 #include <link.h>
 #include <stdarg.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/statfs.h>
+#include <sys/statvfs.h>
+#include <unistd.h>
 #include <utility>
 
 #include <mutex>
@@ -177,68 +181,368 @@ int ratel_watch_library(const char *name, void (*on_loaded)(const char *path, vo
 }
 
 
-// ---- 文件重定向（crcBypass：app 自校验读 base.apk → 原始字节） ----
-// 1.x IORelocator 精神续作（收窄版：仅文件级重定向）。
+// ---- 路径重定向（1.x IORelocator 精神续作） ----
+// 两类规则：
+//   文件级（精确匹配）——crcBypass：base.apk → 原始 apk（自校验读到原始字节）
+//   目录级（前缀匹配）——一机多号：/data/user/0/<pkg>/ → 每用户数据目录
+// 白名单前缀内不重定向（runtime 自身目录 / lib 等）。
+// 重定向在 libc 层完成（open/openat/stat/access/mkdir/unlink/rename/opendir …）：
+// Java 侧看到的路径不变，实际落盘到每用户目录。
 // 关键坑（1.x AssertFixer 修复）：重定向后 AssetManager 若沿用旧 zip 索引
 // （patched apk 的 central directory）配新内容体（origin），索引与内容错位 →
 // resource api 读 axml 直接 crash。Java 侧 ResourcesRebuilder 必须紧随重定向执行。
 
-static std::vector<std::pair<std::string, std::string>> g_redirects;
+struct PathRule {
+    std::string from;
+    std::string to;
+    bool prefix;
+};
+
+static std::vector<PathRule> g_redirects;
+static std::vector<std::string> g_whitelist;
+static std::vector<void *> g_hooked_addrs;
 static std::mutex g_redirect_mutex;
 
 // 重定向豁免：runtime 自身读 patched apk（ZipFile 构造瞬间 suspend，fd 打开后 resume）
-static volatile bool g_redirect_suspended = false;
+// thread_local：只影响发起线程，避免多线程时把别的线程的 open 一并放过。
+static thread_local bool t_redirect_suspended = false;
 
-static int redirect_open(const char *path, int flags) {
-    if (g_redirect_suspended) return -1;
-    std::lock_guard<std::mutex> lk(g_redirect_mutex);
-    for (auto &r : g_redirects) {
-        if (path != nullptr && r.first == path) {
-            return open(r.second.c_str(), flags);
+static void normalize_dir(std::string *p) {
+    if (!p->empty() && p->back() != '/') p->push_back('/');
+}
+
+static bool is_whitelisted(const std::string &p) {
+    for (const auto &w : g_whitelist) {
+        size_t n = (!w.empty() && w.back() == '/') ? w.size() - 1 : w.size();
+        if (p.size() >= n && p.compare(0, n, w, 0, n) == 0
+                && (p.size() == n || p[n] == '/')) {
+            return true;
         }
     }
-    return -1;
+    return false;
+}
+
+/** 命中重定向规则则写入 out 并返回 true。 */
+static bool redirect_path(const char *path, std::string *out) {
+    if (path == nullptr || t_redirect_suspended) return false;
+    std::string p(path);
+    std::lock_guard<std::mutex> lk(g_redirect_mutex);
+    if (is_whitelisted(p)) return false;
+    for (const auto &r : g_redirects) {
+        if (r.prefix) {
+            if (p.size() >= r.from.size() && p.compare(0, r.from.size(), r.from) == 0) {
+                *out = r.to + p.substr(r.from.size());
+                return true;
+            }
+        } else if (p == r.from) {
+            *out = r.to;
+            return true;
+        }
+    }
+    return false;
+}
+
+/** 包装函数用：命中则返回映射后路径（存于 buf），否则原 path。 */
+static const char *mapped(const char *path, std::string *buf) {
+    std::string out;
+    if (redirect_path(path, &out)) {
+        *buf = out;
+        return buf->c_str();
+    }
+    return path;
+}
+
+// ---- libc 文件 API hook ----
+
+static bool hook_symbol(const char *name, void *replacement, void **orig) {
+    void *addr = dlsym(RTLD_DEFAULT, name);
+    if (addr == nullptr) return false;
+    for (void *a : g_hooked_addrs) {
+        // 别名（stat/stat64 等）同一地址只 hook 一次，重复 hook 会破坏 trampoline
+        if (a == addr) return false;
+    }
+    if (DobbyHook(addr, (dobby_dummy_func_t) replacement, (dobby_dummy_func_t *) orig) != 0) {
+        LOGE("hook %s failed", name);
+        return false;
+    }
+    g_hooked_addrs.push_back(addr);
+    return true;
+}
+
+static mode_t take_mode(int flags, va_list ap) {
+    if (flags & (O_CREAT | O_TMPFILE)) {
+        return static_cast<mode_t>(va_arg(ap, int));
+    }
+    return 0;
 }
 
 static int (*orig_open)(const char *, int, ...);
-
 static int my_open(const char *path, int flags, ...) {
-    int fd = redirect_open(path, flags);
-    if (fd >= 0) return fd;
+    std::string mb;
+    const char *p = mapped(path, &mb);
     va_list ap;
     va_start(ap, flags);
-    mode_t mode = static_cast<mode_t>(va_arg(ap, int));
+    mode_t mode = take_mode(flags, ap);
     va_end(ap);
-    return orig_open(path, flags, mode);
+    return orig_open(p, flags, mode);
 }
 
 static int (*orig_openat)(int, const char *, int, ...);
-
 static int my_openat(int dirfd, const char *path, int flags, ...) {
-    int fd = redirect_open(path, flags);
-    if (fd >= 0) return fd;
+    std::string mb;
+    const char *p = mapped(path, &mb);
     va_list ap;
     va_start(ap, flags);
-    mode_t mode = static_cast<mode_t>(va_arg(ap, int));
+    mode_t mode = take_mode(flags, ap);
     va_end(ap);
-    return orig_openat(dirfd, path, flags, mode);
+    return orig_openat(dirfd, p, flags, mode);
+}
+
+static int (*orig_open_2)(const char *, int);
+static int my_open_2(const char *path, int flags) {
+    std::string mb;
+    return orig_open_2(mapped(path, &mb), flags);
+}
+
+static int (*orig_openat_2)(int, const char *, int);
+static int my_openat_2(int dirfd, const char *path, int flags) {
+    std::string mb;
+    return orig_openat_2(dirfd, mapped(path, &mb), flags);
+}
+
+static int (*orig_stat)(const char *, struct stat *);
+static int my_stat(const char *path, struct stat *st) {
+    std::string mb;
+    return orig_stat(mapped(path, &mb), st);
+}
+
+static int (*orig_lstat)(const char *, struct stat *);
+static int my_lstat(const char *path, struct stat *st) {
+    std::string mb;
+    return orig_lstat(mapped(path, &mb), st);
+}
+
+static int (*orig_fstatat)(int, const char *, struct stat *, int);
+static int my_fstatat(int dirfd, const char *path, struct stat *st, int flags) {
+    std::string mb;
+    return orig_fstatat(dirfd, mapped(path, &mb), st, flags);
+}
+
+static int (*orig_stat64)(const char *, struct stat64 *);
+static int my_stat64(const char *path, struct stat64 *st) {
+    std::string mb;
+    return orig_stat64(mapped(path, &mb), st);
+}
+
+static int (*orig_lstat64)(const char *, struct stat64 *);
+static int my_lstat64(const char *path, struct stat64 *st) {
+    std::string mb;
+    return orig_lstat64(mapped(path, &mb), st);
+}
+
+static int (*orig_fstatat64)(int, const char *, struct stat64 *, int);
+static int my_fstatat64(int dirfd, const char *path, struct stat64 *st, int flags) {
+    std::string mb;
+    return orig_fstatat64(dirfd, mapped(path, &mb), st, flags);
+}
+
+static int (*orig_access)(const char *, int);
+static int my_access(const char *path, int mode) {
+    std::string mb;
+    return orig_access(mapped(path, &mb), mode);
+}
+
+static int (*orig_faccessat)(int, const char *, int, int);
+static int my_faccessat(int dirfd, const char *path, int mode, int flags) {
+    std::string mb;
+    return orig_faccessat(dirfd, mapped(path, &mb), mode, flags);
+}
+
+static int (*orig_mkdir)(const char *, mode_t);
+static int my_mkdir(const char *path, mode_t mode) {
+    std::string mb;
+    return orig_mkdir(mapped(path, &mb), mode);
+}
+
+static int (*orig_mkdirat)(int, const char *, mode_t);
+static int my_mkdirat(int dirfd, const char *path, mode_t mode) {
+    std::string mb;
+    return orig_mkdirat(dirfd, mapped(path, &mb), mode);
+}
+
+static int (*orig_rmdir)(const char *);
+static int my_rmdir(const char *path) {
+    std::string mb;
+    return orig_rmdir(mapped(path, &mb));
+}
+
+static int (*orig_unlink)(const char *);
+static int my_unlink(const char *path) {
+    std::string mb;
+    return orig_unlink(mapped(path, &mb));
+}
+
+static int (*orig_unlinkat)(int, const char *, int);
+static int my_unlinkat(int dirfd, const char *path, int flags) {
+    std::string mb;
+    return orig_unlinkat(dirfd, mapped(path, &mb), flags);
+}
+
+static int (*orig_remove)(const char *);
+static int my_remove(const char *path) {
+    std::string mb;
+    return orig_remove(mapped(path, &mb));
+}
+
+static int (*orig_rename)(const char *, const char *);
+static int my_rename(const char *old_path, const char *new_path) {
+    std::string a, b;
+    return orig_rename(mapped(old_path, &a), mapped(new_path, &b));
+}
+
+static int (*orig_renameat)(int, const char *, int, const char *);
+static int my_renameat(int old_dirfd, const char *old_path, int new_dirfd, const char *new_path) {
+    std::string a, b;
+    return orig_renameat(old_dirfd, mapped(old_path, &a), new_dirfd, mapped(new_path, &b));
+}
+
+static int (*orig_renameat2)(int, const char *, int, const char *, unsigned int);
+static int my_renameat2(int old_dirfd, const char *old_path, int new_dirfd,
+                        const char *new_path, unsigned int flags) {
+    std::string a, b;
+    return orig_renameat2(old_dirfd, mapped(old_path, &a), new_dirfd, mapped(new_path, &b), flags);
+}
+
+static int (*orig_chmod)(const char *, mode_t);
+static int my_chmod(const char *path, mode_t mode) {
+    std::string mb;
+    return orig_chmod(mapped(path, &mb), mode);
+}
+
+static int (*orig_fchmodat)(int, const char *, mode_t, int);
+static int my_fchmodat(int dirfd, const char *path, mode_t mode, int flags) {
+    std::string mb;
+    return orig_fchmodat(dirfd, mapped(path, &mb), mode, flags);
+}
+
+static int (*orig_chown)(const char *, uid_t, gid_t);
+static int my_chown(const char *path, uid_t owner, gid_t group) {
+    std::string mb;
+    return orig_chown(mapped(path, &mb), owner, group);
+}
+
+static int (*orig_lchown)(const char *, uid_t, gid_t);
+static int my_lchown(const char *path, uid_t owner, gid_t group) {
+    std::string mb;
+    return orig_lchown(mapped(path, &mb), owner, group);
+}
+
+static ssize_t (*orig_readlink)(const char *, char *, size_t);
+static ssize_t my_readlink(const char *path, char *buf, size_t size) {
+    std::string mb;
+    return orig_readlink(mapped(path, &mb), buf, size);
+}
+
+static ssize_t (*orig_readlinkat)(int, const char *, char *, size_t);
+static ssize_t my_readlinkat(int dirfd, const char *path, char *buf, size_t size) {
+    std::string mb;
+    return orig_readlinkat(dirfd, mapped(path, &mb), buf, size);
+}
+
+static int (*orig_truncate)(const char *, off64_t);
+static int my_truncate(const char *path, off64_t length) {
+    std::string mb;
+    return orig_truncate(mapped(path, &mb), length);
+}
+
+static DIR *(*orig_opendir)(const char *);
+static DIR *my_opendir(const char *path) {
+    std::string mb;
+    return orig_opendir(mapped(path, &mb));
+}
+
+static int (*orig_statfs)(const char *, struct statfs *);
+static int my_statfs(const char *path, struct statfs *buf) {
+    std::string mb;
+    return orig_statfs(mapped(path, &mb), buf);
+}
+
+static int (*orig_statvfs)(const char *, struct statvfs *);
+static int my_statvfs(const char *path, struct statvfs *buf) {
+    std::string mb;
+    return orig_statvfs(mapped(path, &mb), buf);
+}
+
+static int (*orig_symlink)(const char *, const char *);
+static int my_symlink(const char *old_path, const char *new_path) {
+    std::string a, b;
+    return orig_symlink(mapped(old_path, &a), mapped(new_path, &b));
+}
+
+static int (*orig_link)(const char *, const char *);
+static int my_link(const char *old_path, const char *new_path) {
+    std::string a, b;
+    return orig_link(mapped(old_path, &a), mapped(new_path, &b));
+}
+
+static bool g_fs_hooks_installed = false;
+
+/** 惰性安装 libc 文件 API hook（重定向规则第一次注册时）。 */
+static void ensure_fs_hooks() {
+    if (g_fs_hooks_installed) return;
+    g_fs_hooks_installed = true;
+    int n = 0;
+    n += hook_symbol("open", (void *) my_open, (void **) &orig_open);
+    n += hook_symbol("openat", (void *) my_openat, (void **) &orig_openat);
+    n += hook_symbol("__open_2", (void *) my_open_2, (void **) &orig_open_2);
+    n += hook_symbol("__openat_2", (void *) my_openat_2, (void **) &orig_openat_2);
+    n += hook_symbol("stat", (void *) my_stat, (void **) &orig_stat);
+    n += hook_symbol("lstat", (void *) my_lstat, (void **) &orig_lstat);
+    n += hook_symbol("fstatat", (void *) my_fstatat, (void **) &orig_fstatat);
+    n += hook_symbol("stat64", (void *) my_stat64, (void **) &orig_stat64);
+    n += hook_symbol("lstat64", (void *) my_lstat64, (void **) &orig_lstat64);
+    n += hook_symbol("fstatat64", (void *) my_fstatat64, (void **) &orig_fstatat64);
+    n += hook_symbol("access", (void *) my_access, (void **) &orig_access);
+    n += hook_symbol("faccessat", (void *) my_faccessat, (void **) &orig_faccessat);
+    n += hook_symbol("mkdir", (void *) my_mkdir, (void **) &orig_mkdir);
+    n += hook_symbol("mkdirat", (void *) my_mkdirat, (void **) &orig_mkdirat);
+    n += hook_symbol("rmdir", (void *) my_rmdir, (void **) &orig_rmdir);
+    n += hook_symbol("unlink", (void *) my_unlink, (void **) &orig_unlink);
+    n += hook_symbol("unlinkat", (void *) my_unlinkat, (void **) &orig_unlinkat);
+    n += hook_symbol("remove", (void *) my_remove, (void **) &orig_remove);
+    n += hook_symbol("rename", (void *) my_rename, (void **) &orig_rename);
+    n += hook_symbol("renameat", (void *) my_renameat, (void **) &orig_renameat);
+    n += hook_symbol("renameat2", (void *) my_renameat2, (void **) &orig_renameat2);
+    n += hook_symbol("chmod", (void *) my_chmod, (void **) &orig_chmod);
+    n += hook_symbol("fchmodat", (void *) my_fchmodat, (void **) &orig_fchmodat);
+    n += hook_symbol("chown", (void *) my_chown, (void **) &orig_chown);
+    n += hook_symbol("lchown", (void *) my_lchown, (void **) &orig_lchown);
+    n += hook_symbol("readlink", (void *) my_readlink, (void **) &orig_readlink);
+    n += hook_symbol("readlinkat", (void *) my_readlinkat, (void **) &orig_readlinkat);
+    n += hook_symbol("truncate", (void *) my_truncate, (void **) &orig_truncate);
+    n += hook_symbol("opendir", (void *) my_opendir, (void **) &orig_opendir);
+    n += hook_symbol("statfs", (void *) my_statfs, (void **) &orig_statfs);
+    n += hook_symbol("statvfs", (void *) my_statvfs, (void **) &orig_statvfs);
+    n += hook_symbol("symlink", (void *) my_symlink, (void **) &orig_symlink);
+    n += hook_symbol("link", (void *) my_link, (void **) &orig_link);
+    LOGI("file redirect hooks installed: %d symbols", n);
 }
 
 /** 重定向豁免开关（runtime 内部读 patched apk 用；ZipFile 构造瞬间挂起）。 */
 __attribute__((visibility("default")))
 int ratel_redirect_suspend() {
-    g_redirect_suspended = true;
+    t_redirect_suspended = true;
     return 0;
 }
 
 __attribute__((visibility("default")))
 int ratel_redirect_resume() {
-    g_redirect_suspended = false;
+    t_redirect_suspended = false;
     return 0;
 }
 
 /**
- * 文件级重定向（精确路径匹配）：后续 open/openat 打开 origPath 时实际打开 newPath。
+ * 文件级重定向（精确路径匹配）：打开 origPath 时实际打开 newPath。
  * 典型：base.apk → 释放的原始 apk（crc/hash 校验读到原始字节）。
  */
 __attribute__((visibility("default")))
@@ -246,20 +550,39 @@ int ratel_redirect_file(const char *orig_path, const char *new_path) {
     if (orig_path == nullptr || new_path == nullptr) return -1;
     {
         std::lock_guard<std::mutex> lk(g_redirect_mutex);
-        g_redirects.emplace_back(orig_path, new_path);
+        g_redirects.push_back({orig_path, new_path, false});
     }
-    static bool hooked = false; // 惰性安装 open hook（libdl stub，与 watch 同款）
-    if (!hooked) {
-        hooked = true;
-        void *addr = dlsym(RTLD_DEFAULT, "open");
-        if (addr != nullptr) {
-            DobbyHook(addr, (dobby_dummy_func_t) my_open, (dobby_dummy_func_t *) &orig_open);
-        }
-        addr = dlsym(RTLD_DEFAULT, "openat");
-        if (addr != nullptr) {
-            DobbyHook(addr, (dobby_dummy_func_t) my_openat, (dobby_dummy_func_t *) &orig_openat);
-        }
-        LOGI("open/openat hooked for file redirect");
+    ensure_fs_hooks();
+    return 0;
+}
+
+/**
+ * 目录级重定向（前缀匹配）：from 目录（含结尾 '/'）下的访问映射到 to 目录。
+ * 典型：一机多号 —— /data/user/0/<pkg>/ → /data/data/<pkg>/files/ratel/users/<uid>/data/
+ */
+__attribute__((visibility("default")))
+int ratel_redirect_dir(const char *from_dir, const char *to_dir) {
+    if (from_dir == nullptr || to_dir == nullptr) return -1;
+    std::string from(from_dir), to(to_dir);
+    normalize_dir(&from);
+    normalize_dir(&to);
+    {
+        std::lock_guard<std::mutex> lk(g_redirect_mutex);
+        g_redirects.push_back({from, to, true});
+    }
+    ensure_fs_hooks();
+    return 0;
+}
+
+/** 白名单前缀：命中路径不参与重定向（runtime 自身目录 / lib 等）。 */
+__attribute__((visibility("default")))
+int ratel_whitelist_dir(const char *path) {
+    if (path == nullptr) return -1;
+    std::string w(path);
+    normalize_dir(&w);
+    {
+        std::lock_guard<std::mutex> lk(g_redirect_mutex);
+        g_whitelist.push_back(w);
     }
     return 0;
 }
@@ -304,6 +627,26 @@ impl_nativeRedirectFile(JNIEnv *env, jclass, jstring origPath, jstring newPath) 
     int rc = ratel_redirect_file(orig, dest);
     env->ReleaseStringUTFChars(origPath, orig);
     env->ReleaseStringUTFChars(newPath, dest);
+    return rc == 0 ? JNI_TRUE : JNI_FALSE;
+}
+
+// java 桥（RatelJNI 动态注册表引用）：目录级重定向（一机多号）
+extern "C" JNIEXPORT jboolean JNICALL
+impl_nativeRedirectDir(JNIEnv *env, jclass, jstring fromDir, jstring toDir) {
+    const char *from = env->GetStringUTFChars(fromDir, nullptr);
+    const char *to = env->GetStringUTFChars(toDir, nullptr);
+    int rc = ratel_redirect_dir(from, to);
+    env->ReleaseStringUTFChars(fromDir, from);
+    env->ReleaseStringUTFChars(toDir, to);
+    return rc == 0 ? JNI_TRUE : JNI_FALSE;
+}
+
+// java 桥（RatelJNI 动态注册表引用）：白名单（不参与重定向的路径前缀）
+extern "C" JNIEXPORT jboolean JNICALL
+impl_nativeWhitelistDir(JNIEnv *env, jclass, jstring path) {
+    const char *p = env->GetStringUTFChars(path, nullptr);
+    int rc = ratel_whitelist_dir(p);
+    env->ReleaseStringUTFChars(path, p);
     return rc == 0 ? JNI_TRUE : JNI_FALSE;
 }
 

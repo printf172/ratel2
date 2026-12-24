@@ -23,8 +23,12 @@ ratel（平头哥）新一代版本。PC 端 APK 工程化二开工具链，产�
 → 边界（java 层为主战场；加固 App 拉壳代码、so 内部可 hook 不可还原、RN/Flutter
 跨端栈业务在 JS/bundle——不承诺完整二开）。
 
-**明确不做**：对抗（svc/子进程/binder ioctl 不碰，入口方案被加固挡住就换方案，best-effort）、
-分身/多开、manager app、云服务。支持 Android 10–17（API 29–37）。
+**明确不做**：对抗（svc/子进程/binder ioctl 不碰，入口方案被加固挡住就换方案，best-effort）。
+支持 Android 10–17（API 29–37）。
+
+**restore-1x 分支（恢复 1.x 被砍能力）**：按 `docs/restore-1x-features.md` 分阶段恢复
+一机多号 / envmock / 群控 / 云端热发 / 兼容层。进度与实现细节见该文档；新能力不改变
+单模块模型与「全 gradle 化」铁律。
 
 ## 工程铁律
 
@@ -134,6 +138,20 @@ patched dex 不受重定向影响。**runtime 自身读 patched apk 必须豁免
 `RatelZip.open()`（构造瞬间 suspend/resume 重定向）——open hook 曾劫持 runtime 自己
 导致模块静默丢失。
 
+### 一机多号（virtualEnvModel=MULTI，1.x 能力恢复）
+
+`project.yaml` 的 `virtualEnvModel`（`DISABLE | START_UP | INSTALL | MULTI`，默认 `DISABLE`）
+下发到 `ratel-config.json`。MULTI 时 Bootstrap 在模块加载前安装 libc 目录重定向
+（`nativeRedirectDir` + `nativeWhitelistDir`）：
+`/data/user/0/<pkg>/`、`/data/data/<pkg>/`、`/data/user_de/0/<pkg>/` →
+`/data/data/<pkg>/files/ratel/users/<userId>/{data,de}/`，Java 侧路径不变；
+`files/ratel/` 与 `lib/` 白名单不重定向。用户列表/当前用户/模型覆盖存
+`files/ratel/state.properties`（白名单内）。切换用户 = 写状态 + 杀进程，重启生效。
+模块 API：`com.ratel.plugin.VirtualEnv`（经 `com.ratel.api.j` + 桥 `h.b`）。
+重定向 hook 覆盖 open/openat/stat/lstat/fstatat/access/mkdir/unlink/rename/opendir 等
+（`ratel_native.cpp` 的 libc 层）；Android 10+ 不再依赖 1.x 那套 VirtualApp 式
+`IORelocator` 全量钩子。
+
 ### Split APK（集合保持，禁合并）
 
 不做 arsc/dex/manifest 合并（bug 海）。只手术 base，其余 split 原样重签
@@ -174,6 +192,7 @@ init 生成标准 gradle 工程，全部产物走 AGP 标准链路（禁手写 d
 ./gradlew build                             # 全量（双 ABI native）
 ./gradlew :toolchain:installDist            # 工具链发布布局 + dist 资源自检（CI 同款）
 ./gradlew :examples:e2e-host:e2e            # 全链回归（需设备，ANDROID_SERIAL 可选）
+./gradlew :examples:e2e-host:e2eVenv        # 一机多号全链（MULTI 切换/隔离，需设备）
 ```
 
 - 环境：JDK 17+ / android-37 / NDK 30.0.16248370 / CMake 3.31.6。runtime 为 AGP

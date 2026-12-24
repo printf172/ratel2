@@ -1,0 +1,144 @@
+# 恢复 ratel 1.x 被砍功能 — 差距分析与移植方案
+
+> 目的：梳理 ratel2 砍掉了 ratel-core 的哪些能力，以及要在 ratel2 上把它们（在一机多号、
+> 群控、云端热发等场景下，Android 10+ 可用）恢复回来需要做什么。
+> 参考仓库：`ratel-core`（旧版，平头哥 1.x）、本仓库 `ratel2`。
+
+## 0. 一句话结论
+
+ratel2 砍掉的不是一个两个开关，而是**旧版整条 on-device 生态**：虚拟环境/一机多号、
+群控远程控制、云端热发、manager app，以及它们依赖的旧 hook 层与 API 生态。
+旧版跑不了 Android 10+ 的根因是 `targetSdk 28` 时代的容器式实现（SandHook + native IO
+重定向沙箱）。所以"恢复"的正确做法是**在 ratel2 已有基础设施（LSPlant / Dobby /
+hiddenapibypass / 现有 native 文件重定向 / 模块加载）上重写这些功能**，而不是把旧类搬过来。
+
+## 进度（restore-1x 分支）
+
+- [x] **P0 基础设施**：runtime 内部 hook helper（Bootstrap 直接用 `Natives`）；运行时配置
+  扩 `virtualEnvModel`（project.yaml → ratel-config.json）；native 目录重定向 + 白名单 +
+  libc 文件 API 覆盖（open/openat/stat/lstat/fstatat/access/mkdir/unlink/rename/opendir …）；
+  module-api 扩 `com.ratel.api.j`（虚拟环境）+ 桥 `h.b` + plugin-base `VirtualEnv`。
+- [x] **P1 一机多号**：MULTI 数据隔离（`/data/user/0|/data/data|/data/user_de/0/<pkg>/`
+  → `files/ratel/users/<uid>/{data,de}/`，`files/ratel/` 与 `lib/` 白名单）、用户切换（写状态 +
+  杀进程）、add/remove user、START_UP 清数据；状态文件 `files/ratel/state.properties`。
+  验收：`./gradlew :examples:e2e-host:e2eVenv` 全过（API 37 模拟器）。
+- [ ] **P2 envmock**（设备指纹伪装）— 进行中
+- [ ] **P3 manager app + 群控**
+- [ ] **P4 云端热发**
+- [ ] **P5 Rposed/Xposed 兼容层 + SuperAppium**
+
+## 1. 旧版被砍功能清单（含出处）
+
+| 功能 | 旧版实现（ratel-core） | ratel2 状态 |
+|---|---|---|
+| 一机多号：多用户数据隔离 + 切换 | `container-runtime-repkg/.../runtime/MultiUserManager.java`、`RatelEnvironment.java`、`RatelConfig.java`、`base-lib-ratel-api/.../VirtualEnv.java`、`ratelmanager/.../ui/RatelAppDetailActivity.java`（一机多号面板） | 无 |
+| 虚拟环境设备指纹伪装（envmock） | `container-runtime-repkg/.../envmock/**`（42 个类：`TelephonyManagerFake`、`TimeFake`、`LocationFake`、`SerialFake`、`SettingsFake`、`SystemPropertiesFake`、`SdcardFake`、`WifiXSSIDFakeV2`、`MediaDrmFake`、`MSAFake`、`NetworkMockController`、`idfake/*`、`binder/*`、`providerhook/*` 等） | 无 |
+| 群控 / 远程控制 | `managerbridge`（AIDL `IRatelRemoteControlHandler`：killMe/executeCmd/switchEnv/removeUser/addUser/multiUserStatus/callSchedulerTask/updateHotmoduleStatus/switchEnvModel 等）、`ratelmanager/.../SocketProvider.java`（本地 TCP 5975）、`RatelAccessibilityService.java`、`TaskSchedulerService.java`（cron）、`AppDaemonTaskManager.java`、`AppWatchDogService.java`、`container-runtime-repkg/.../runtime/ipc/RatelRemoteControllerHandler.java`、`SchedulerTaskLoader.java` | 无 |
+| 云端热发 | `container-runtime-repkg/.../runtime/HotModuleManager.java`（HTTP 拉配置→下载→加载，定时刷新，开关）、`XposedModuleLoader.java`（热发模块加载） | 无（单模块模型：embed / dev） |
+| manager app | `ratelmanager/`（56 个 java：应用列表/证书/模块/详情页/设置，设备端重打包引擎 `RatelRepkger` 等） | 无（明确不做 manager） |
+| Rposed / Xposed 兼容 API | `base-lib-ratel-api/.../rposed/**`、`base-lib-xposed-bridge/**`、`container-runtime-repkg/.../hook/sandcompat/**` | 无（换成了 `module-api` 单字符 API + LSPlant） |
+| SuperAppium UI 自动化 | `base-lib-ratel-extension/.../superappium/**`（169 个类） | 无 |
+| 多引擎入口 | `container-runtime-repkg/.../runtime/engines/`：`EngineRebuildDex` / `EngineAppendDex` / `EngineShell` / `EngineZelda`（Zelda 是旧的多开引擎） | 无（只有 `entry.scheme: clinit / acf`） |
+| 证书/licence 体系 | `ratelmanager/.../model/RatelLicenceContainer.java`、`RatelCertificate` 等 | 无 |
+| 构建期重打包（PC 侧） | `container-builder-repkg`（repkg/append/zelda/shell 模式、dex 拆分合并、manifest 处理器）、`container-builder-rdp`、`container-inject-template` | 有等价物（toolchain：init/build/pull/inject/sign） |
+
+## 2. ratel2 已有、可直接复用的基础设施
+
+- **hook**：LSPlant（Java 方法 hook，API 29–37 实证）+ Dobby（native inline hook）+ hiddenapibypass。
+  模块侧 API `module-api/api`，桥 `com.ratel.api.h`，`runtime/HookProviderImpl`。
+- **文件重定向**：`Natives.nativeRedirectFile(orig, new)`（open/openat hook）+ `RatelZip` 豁免，
+  已用于 crcBypass。目前只支持**单文件**，没有目录级重定向与白名单。
+- **模块加载**：`runtime/ModuleLoader`（embed assets / dev 包名），单模块模型。
+- **配置**：`assets/ratel/ratel-config.json`（构建期生成，签名证书信息等）；无运行时可变配置。
+- **注入/构建**：toolchain 的 clinit/acf 入口、stub、dex 遮蔽、签名、split。
+- **native API 表**：`module-api/native/ratel/native/ratel_native.h`（hook/unhook/resolve/
+  watch_library/redirect_file）。
+
+## 3. 为什么不能直接搬旧代码
+
+1. **构建代差**：旧版 AGP 4.1.3、Java 8、`android.support.*`、Groovy + shell 脚本；
+   ratel2 铁律是 AGP 9.4.1 / JDK 17 / 全 gradle 化 / 不引 `android.support`。
+2. **hook 引擎不同**：旧版 `SandHook` + 自研 hookstub（`MethodHookerStubs64/32` 硬编码 ART 偏移）
+   + `XposedCompat`；ratel2 用 LSPlant（上游）+ Dobby。旧 hook 代码在 10+ 上失效，必须换。
+3. **Java 侧 hook 与 native 侧的职责拆法不同**：旧 `BinderHookManager`
+   （hook IBinder.transact / Parcel 读写）是 VirtualApp 路线；ratel2 目前只有 native
+   open 重定向，没有任何 binder/parcel or Java framework hook。
+4. **单模块 vs 多模块/热发**：ratel2 刻意做了单模块模型；旧版是多模块 + manager 下发 + 热发。
+   要做热发和群控，需要先把模块加载模型扩展成多来源。
+5. **旧版没有可用的"一机多号"实现基线**：`MultiUserManager` 依赖 native IORelocator 的目录
+   重定向 + 白名单，以及每进程启动时的环境配置，ratel2 都没有。
+
+## 4. 分阶段移植方案
+
+### P0 基础设施（先决）
+
+- **runtime 内部 hook helper**：runtime 自身可直接用 `Natives.nativeHookMethod` 做框架层
+  hook（不必绕模块 API）。
+- **运行时配置层**：把 `ratel-config.json` 扩成可运行时读写，增加
+  `virtualEnvModel`（DISABLE/START_UP/INSTALL/MULTI）、`multiUser`、`hotModule`、
+  `managerBridge` 等字段；配置落盘在 `<pkg>/files/ratel/`。
+- **native 文件系统重定向扩展**：`nativeRedirectFile` → 目录级重定向 + 白名单；
+  覆盖 open/openat/stat/access/mkdir/rename/unlink/readlink（对齐旧 `IORelocator` 覆盖面）。
+- **module-api 扩接口**：新增虚拟环境能力（语义对齐旧 `VirtualEnv`）。
+- 验收：runtime 自测（非 UI）通过；不影响现有 e2e 八断言。
+
+### P1 一机多号（MultiUser）
+
+- 移植 `MultiUserManager` 逻辑：`userId` 集合、`nowUser`、add/remove/switch（kill 重启）。
+- 数据隔离：`/data/data/<pkg>`、`/data/user/0/<pkg>`、`/data/user_de/0/<pkg>`、sdcard
+  按 userId 重定向到 `<pkg>/files/ratel/envmock/<userId>/...`；白名单 `lib` 等。
+- 模式：`DISABLE` / `START_UP`（每次启动清数据）/ `INSTALL`（重装清）/ `MULTI`（多用户）。
+- 验收（模拟器 API 29/33/36）：
+  - 两个 userId 的 app 数据互不可见；
+  - 切换后重启生效；新增/删除用户正确；
+  - 模块（dex/so）加载不受目录重定向影响（`RatelZip` 豁免路径覆盖）。
+
+### P2 设备环境伪装（envmock）
+
+- Java 层（LSPlant）：`TelephonyManager.getImei/getDeviceId/getSubscriberId/getSimSerialNumber/getLine1Number`、
+  `Settings.Secure.getString(android_id)`、`WifiInfo` MAC、`LocationManager`、`Time` 等，按 SDK 29–37 分版本适配。
+- native 层：系统属性（`Build.*` / `ro.*`）伪装（等价的 `__system_property_get` hook）、MAC 伪装。
+- 指纹模型：完整对齐旧 `FingerPrintModel`，每 userId 固定指纹并持久化。
+- binder 层：旧 `BinderHookManager` 那套（Parcel 读写）优先用 Java 代理层 hook 覆盖；
+  覆盖不到的系统服务再补 binder hook（每个 Android 版本要单独适配，风险最高）。
+- 验收：同 P1 设备矩阵 + 旧 `demoapp/DualAppCheckTest` 等价脚本。
+
+### P3 manager app + 群控
+
+- manager app（新写，Android app）：目标应用列表、每应用 envModel/多用户/热发开关、证书管理。
+- bridge：沿用旧 `SettingsProvider`/`ContentResolver.call()` 协议，或本地 socket。
+- 群控：TCP 5975 等价 `SocketProvider` + AIDL `IRatelRemoteControlHandler` 等价接口 +
+  定时任务（cron）+ 无障碍服务 + 守护。
+- 验收：manager 切 MULTI → 目标 app 重启生效；socket 指令可驱动；定时任务可执行。
+
+### P4 云端热发
+
+- 模块加载扩展为多来源（embed / dev / hot）；`HotModuleManager` 等价实现：HTTP 配置、
+  下载校验、落盘热加载、定时刷新、开关。
+- 旧默认端点是 `http://ratel.virjar.com/api/ratel/ratel-hot-module/hotModuleConfig?...`，
+  该服务端不在本仓库内——需要自建服务端或指定可用的配置地址（写进 `project.yaml`）。
+
+### P5 API 兼容层（可选，按需）
+
+- Rposed / Xposed 兼容 API（映射到 LSPlant hook），让旧模块源码基本不改即可跑；
+- SuperAppium（纯 Java 扩展，基本可直接移植，需适配 Android 10+ 的 Accessibility/Inspector 差异）。
+
+## 5. 验收总则
+
+- 每个阶段跑 `./gradlew :examples:e2e-host:e2e`（需设备/模拟器）并保持八断言全过；
+- 新增能力的验证脚本补进 e2e 或独立示例；
+- 兼容矩阵沿用 AGENTS.md（API 29/31/33/34/35/36/37）。
+
+## 6. 环境前提（当前机器）
+
+- 已有：JDK 17、android-37.0 平台、build-tools 36/37。
+- **缺**：`ndk;30.0.16248370`、`cmake;3.31.6`（`sdkmanager` 可装）。
+- 需要 Android 10+ 真机或模拟器才能跑 e2e。
+
+## 7. 风险与待决
+
+1. binder/Parcel 级别 hook 在 Android 10–17 每版都要适配，是工作量最大、最不确定的部分。
+2. 云端热发依赖自建服务端（旧端点不在仓库内）。
+3. 单模块模型 → 多模块/热发 的架构变更会触及 toolchain 与 runtime 的加载链。
+4. 旧版有 licence/证书体系，ratel2 无；是否需要恢复需确认。
+5. 微信/大型 app 的场景需要真机矩阵验证，耗时。

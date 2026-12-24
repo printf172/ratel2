@@ -143,3 +143,118 @@ tasks.register("e2e") {
         println("[e2e] 全链通过 (device=$serial)")
     }
 }
+
+/**
+ * 一机多号 e2e：project.yaml virtualEnvModel=MULTI + 测试模块驱动用户切换。
+ * 断言：默认用户首次启动 → 切 user_1（数据隔离，marker 为空）→ 切回 default_0（数据保留）。
+ */
+tasks.register("e2eVenv") {
+    group = "ratel"
+    dependsOn(":toolchain:installDist", "assembleRelease")
+    outputs.upToDateWhen { false }
+
+    doLast {
+        var serial: String? = System.getenv("ANDROID_SERIAL")?.takeIf { it.isNotBlank() }
+        if (serial == null) {
+            serial = runCmd(adbPath, "devices", capture = true).lines()
+                .filter { it.endsWith("\tdevice") }
+                .firstOrNull()?.substringBefore("\t")
+        }
+        if (serial == null) {
+            println("[e2e-venv] 无已连接设备，跳过")
+            return@doLast
+        }
+        println("[e2e-venv] 目标设备: $serial")
+
+        val ratelBin = File(rootProject.projectDir, "toolchain/build/install/ratel/bin/ratel").absolutePath
+        val origin = File(project.buildDir, "outputs/apk/release/e2e-host-release.apk")
+        val ws = File(project.buildDir, "e2e-venv-ws")
+        ws.deleteRecursively()
+
+        runCmd(ratelBin, "init", origin.absolutePath, "-o", ws.absolutePath)
+        val yaml = File(ws, "project.yaml")
+        val yamlText = yaml.readText()
+        check(yamlText.contains("virtualEnvModel: DISABLE")) {
+            "project.yaml 缺少 virtualEnvModel 字段：\n$yamlText"
+        }
+        yaml.writeText(yamlText.replace("virtualEnvModel: DISABLE", "virtualEnvModel: MULTI"))
+        File(ws, "module/src/main/java/ratel/module/Main.java").writeText(
+            File(project.projectDir, "venv/ratel/module/Main.java").readText()
+        )
+
+        runCmd("./gradlew", "ratelBuild", "-q", dir = ws)
+        val outApk = File(ws, "out").listFiles { f: File -> f.name.endsWith("-ratel.apk") }!!.first()
+
+        try {
+            runCmd(adbPath, "-s", serial, "uninstall", "com.ratel.e2ehost", capture = true)
+        } catch (e: Exception) {
+            println("[e2e-venv] uninstall 跳过")
+        }
+        runCmd(adbPath, "-s", serial, "install", outApk.absolutePath)
+
+        fun logs(): String = runCmd(adbPath, "-s", serial, "logcat", "-d", capture = true)
+        fun clearLogs() {
+            runCmd(adbPath, "-s", serial, "logcat", "-c", capture = true)
+        }
+        fun launch(vararg extra: String) {
+            // 每次启动前 force-stop：保证新进程重新走 Bootstrap（否则 am start 会把
+            // intent 投递到栈顶 Activity 的 onNewIntent，不触发 onResume）
+            runCmd(adbPath, "-s", serial, "shell", "am", "force-stop", "com.ratel.e2ehost",
+                capture = true)
+            val cmd = mutableListOf(
+                adbPath, "-s", serial, "shell", "am", "start", "-n",
+                "com.ratel.e2ehost/.MainActivity"
+            )
+            cmd.addAll(extra)
+            runCmd(*cmd.toTypedArray(), capture = true)
+        }
+        fun expect(log: String, needle: String, what: String) {
+            val hit = log.contains(needle)
+            println("[e2e-venv] ${if (hit) "PASS" else "FAIL"} $what")
+            if (!hit) throw GradleException("[e2e-venv] 断言失败: $what（期望包含 $needle）")
+        }
+
+        // step1: 默认用户首次启动
+        clearLogs()
+        launch()
+        Thread.sleep(6000)
+        var log = logs()
+        expect(log, "virtualEnv: model=MULTI user=default_0", "step1 运行时初始化 default_0")
+        expect(log, "virtualEnv: redirect com.ratel.e2ehost", "step1 目录重定向已安装")
+        expect(log, "venv-before=[]", "step1 default_0 首次启动数据为空")
+        expect(log, "venv-after=[<default_0>]", "step1 default_0 数据写入")
+
+        // step2: 切到 user_1
+        clearLogs()
+        launch("--es", "ratelSwitchUser", "user_1")
+        Thread.sleep(5000)
+        log = logs()
+        expect(log, "venv-switch-target=user_1", "step2 收到切换指令")
+        expect(log, "virtualEnv: switch -> user_1", "step2 切换到 user_1")
+
+        // step3: user_1 启动（数据隔离）
+        clearLogs()
+        launch()
+        Thread.sleep(6000)
+        log = logs()
+        expect(log, "virtualEnv: model=MULTI user=user_1", "step3 重启后用户为 user_1")
+        expect(log, "venv-before=[]", "step3 user_1 看不到 default_0 数据")
+        expect(log, "venv-after=[<user_1>]", "step3 user_1 数据写入")
+
+        // step4: 切回 default_0
+        clearLogs()
+        launch("--es", "ratelSwitchUser", "default_0")
+        Thread.sleep(5000)
+        log = logs()
+        expect(log, "virtualEnv: switch -> default_0", "step4 切换回 default_0")
+
+        // step5: default_0 数据保留
+        clearLogs()
+        launch()
+        Thread.sleep(6000)
+        log = logs()
+        expect(log, "venv-user=default_0", "step5 重启后用户为 default_0")
+        expect(log, "venv-before=[<default_0>]", "step5 default_0 数据保留")
+        println("[e2e-venv] 全链通过 (device=$serial)")
+    }
+}

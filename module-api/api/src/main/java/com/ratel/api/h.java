@@ -12,4 +12,7 @@ public class h {
 
     /** hook 能力实现（runtime 赋值）。 */
     public static f a;
+
+    /** 虚拟环境能力实现（runtime 赋值）。 */
+    public static j b;
 }

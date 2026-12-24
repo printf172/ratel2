@@ -194,6 +194,8 @@ public class ProjectLayout {
 
         // crcBypass：app 自校验读 base.apk → fd 重定向到内嵌原始 apk（体积接近翻倍，默认关）
         config.put("crcBypass", false);
+        // 虚拟环境 / 一机多号：DISABLE | START_UP | INSTALL | MULTI（默认关）
+        config.put("virtualEnvModel", "DISABLE");
         return config;
     }
 }

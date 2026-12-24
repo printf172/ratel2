@@ -1,0 +1,79 @@
+package ratel.module;
+
+import android.app.Activity;
+import android.util.Log;
+
+import com.ratel.plugin.HostApp;
+import com.ratel.plugin.MethodHook;
+import com.ratel.plugin.RatelHelpers;
+import com.ratel.plugin.RatelModule;
+import com.ratel.plugin.VirtualEnv;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+
+/**
+ * 一机多号 e2e 测试模块：记录当前用户 + 数据文件内容，
+ * 收到 intent extra ratelSwitchUser 时切换用户（重启进程）。
+ */
+public class Main extends RatelModule {
+    private static final String TAG = "RatelVenv";
+
+    @Override
+    protected void handleLoadPackage(HostApp app) throws Throwable {
+        Log.i(TAG, "venv-module loaded package=" + app.packageName()
+                + " model=" + VirtualEnv.model()
+                + " user=" + VirtualEnv.currentUser()
+                + " users=" + VirtualEnv.availableUsers());
+        RatelHelpers.findAndHookMethod(Activity.class, "onResume", new MethodHook() {
+            @Override
+            public void afterHookedMethod(Param param) {
+                Activity activity = (Activity) param.thisObject();
+                String target = null;
+                if (activity.getIntent() != null) {
+                    target = activity.getIntent().getStringExtra("ratelSwitchUser");
+                }
+                if (target != null) {
+                    // 切换用户会杀进程：不写 marker，直接切
+                    Log.i(TAG, "venv-switch-target=" + target);
+                    VirtualEnv.switchUser(target);
+                    return;
+                }
+                File marker = new File(activity.getFilesDir(), "venv-marker.txt");
+                String before = read(marker);
+                String user = VirtualEnv.currentUser();
+                Log.i(TAG, "venv-user=" + user);
+                Log.i(TAG, "venv-before=[" + before + "]");
+                write(marker, before + "<" + user + ">");
+                Log.i(TAG, "venv-after=[" + before + "<" + user + ">]");
+            }
+        });
+    }
+
+    private static String read(File f) {
+        if (!f.isFile()) {
+            return "";
+        }
+        try (FileInputStream in = new FileInputStream(f)) {
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            byte[] buf = new byte[4096];
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                bos.write(buf, 0, n);
+            }
+            return new String(bos.toByteArray(), "UTF-8");
+        } catch (Throwable t) {
+            return "ERR:" + t;
+        }
+    }
+
+    private static void write(File f, String s) {
+        try (FileOutputStream out = new FileOutputStream(f)) {
+            out.write(s.getBytes("UTF-8"));
+        } catch (Throwable t) {
+            Log.i(TAG, "venv-write-failed=" + t);
+        }
+    }
+}

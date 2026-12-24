@@ -105,6 +105,8 @@ public class BuildCommand implements Callable<Integer> {
 
         // 2. 入口注入（clinit/ACF）+ loader dex + 运行时配置
         String entryScheme = layout.configString("entry.scheme", "clinit");
+        // 虚拟环境 / 一机多号模型（wrapper 配置，下发运行时）
+        String virtualEnvModel = layout.configString("virtualEnvModel", "DISABLE");
         boolean injected = false;
 
         // dev 插件包名（单模块模型，公共作用域：clinit 与 ACF 共用）
@@ -141,7 +143,7 @@ public class BuildCommand implements Callable<Integer> {
                     frontDescriptors.addAll(com.ratel.toolchain.dex.DexSurgery.collectDescriptors(loaderDex));
                     java.util.List<String> certs = extractOriginCerts(layout);
                     overrides.put("assets/ratel/ratel-config.json",
-                            buildRuntimeConfigJson(certs, entryScheme, devPackage, nativeHook).getBytes());
+                            buildRuntimeConfigJson(certs, entryScheme, devPackage, nativeHook, virtualEnvModel).getBytes());
                     injected = true;
                     System.out.println("入口注入: ACF 方案"
                             + (originAcf != null ? "（原 ACF: " + originAcf + " → 链式委托）" : "（无原 ACF）"));
@@ -183,7 +185,7 @@ public class BuildCommand implements Callable<Integer> {
                     }
 
                     java.util.List<String> certs = extractOriginCerts(layout);
-                    String configJson = buildRuntimeConfigJson(certs, entryScheme, devPackage, nativeHook);
+                    String configJson = buildRuntimeConfigJson(certs, entryScheme, devPackage, nativeHook, virtualEnvModel);
                     overrides.put("assets/ratel/ratel-config.json",
                             configJson.getBytes(java.nio.charset.StandardCharsets.UTF_8));
 
@@ -333,7 +335,8 @@ public class BuildCommand implements Callable<Integer> {
 
     /** 运行时配置 json（loader 读取；SignatureProxy 手写解析，保持简单格式）。 */
     private static String buildRuntimeConfigJson(java.util.List<String> certs, String scheme,
-                                                 String devPackage, boolean nativeHook) {
+                                                 String devPackage, boolean nativeHook,
+                                                 String virtualEnvModel) {
         if (certs.isEmpty()) {
             // 未签名 origin：无证书可代理，runtime 跳过签名还原
             System.out.println("[entry] 无原始证书，签名代理不启用");
@@ -341,6 +344,7 @@ public class BuildCommand implements Callable<Integer> {
         StringBuilder sb = new StringBuilder("{\n");
         sb.append("  \"scheme\": \"").append(scheme).append("\",\n");
         sb.append("  \"nativeHook\": ").append(nativeHook).append(",\n");
+        sb.append("  \"virtualEnvModel\": \"").append(virtualEnvModel).append("\",\n");
         if (devPackage != null) {
             sb.append("  \"devPackage\": \"").append(devPackage).append("\",\n");
         }

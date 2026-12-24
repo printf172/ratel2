@@ -232,6 +232,10 @@ ratel install myproj               # adb install-multiple 一键安装
 
 ratel 2.0 是 [ratel（平头哥）](https://github.com/virjarRatel/ratel-core) 的新一代版本。上一代的核心资产（RDP 重打包、Rposed API、签名对抗经验）全部继承，产品形态从"免 root hook 框架 + manager"进化为"PC 端工程化二开工具链"。砍掉了上一代的分身/多开、群控、云端热发等生态形态。
 
+> **restore-1x 分支**：按 [docs/restore-1x-features.md](docs/restore-1x-features.md) 分阶段
+> 恢复上述被砍能力。一机多号已恢复：`project.yaml` 设 `virtualEnvModel: MULTI`，
+> 数据按用户隔离、`./gradlew ratelBuild` 出包即可用（模块 API `com.ratel.plugin.VirtualEnv`）。
+
 ## 使用边界
 
 ratel 面向自有应用的开发调试、授权范围内的安全研究与学习。使用者需遵守所在地法律与

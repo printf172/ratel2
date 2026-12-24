@@ -93,6 +93,16 @@ public final class Bootstrap {
         boolean ok = Natives.nativeInit();
         log("lsplant init: " + ok);
 
+        // 虚拟环境 / 一机多号（ratel 1.x 能力）：MULTI 时在此安装 libc 目录重定向。
+        // 必须早于模块加载与宿主业务代码（ctx 缓存/文件目录读取）。
+        try {
+            RuntimeConfig cfg = RuntimeConfig.read(apkPath);
+            VirtualEnvRuntime.init(pkg, cfg, processName());
+        } catch (Throwable t) {
+            log("virtualEnv init failed: " + t);
+        }
+        com.ratel.api.h.b = new VirtualEnvRuntime();
+
         // crcBypass：app 自校验读 base.apk → fd 重定向到原始字节。
         // 必须在桥注入/模块加载前完成（模块/宿主代码随时可能读 apk 校验），
         // 且重定向后立即重建 Resources（zip 索引与内容体一致指向 origin，防 axml crash）
