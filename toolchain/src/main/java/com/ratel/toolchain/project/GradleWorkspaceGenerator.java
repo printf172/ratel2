@@ -149,6 +149,9 @@ public final class GradleWorkspaceGenerator {
                 # 入口类：ModuleLoader 按 assets/xposed_init 反射实例化（改名须同步两处）
                 -keep class ratel.module.Main { *; }
 
+                # Xposed 兼容层：runtime 按类名检测 IXposedHookLoadPackage / LoadPackageParam
+                -keep class de.robv.android.xposed.** { *; }
+
                 # plugin-base 门面与 api 引用不 keep——随模块混淆（单字符 api 层无特征，
                 # 门面类混淆后业务代码依旧自洽）；api 层 compileOnly 不进模块 dex
                 """ + "-dontwarn com.ratel.api.**\n" 
@@ -211,6 +214,14 @@ public final class GradleWorkspaceGenerator {
             "com/ratel/plugin/RatelModule.java",
             "com/ratel/plugin/Unhook.java",
             "com/ratel/plugin/VirtualEnv.java",
+            // Xposed 兼容层（旧模块源码可编译；runtime 兼容入口检测见 ModuleLoader）
+            "de/robv/android/xposed/IXposedHookLoadPackage.java",
+            "de/robv/android/xposed/XC_MethodHook.java",
+            "de/robv/android/xposed/XC_MethodReplacement.java",
+            "de/robv/android/xposed/XposedBridge.java",
+            "de/robv/android/xposed/XposedHelpers.java",
+            "de/robv/android/xposed/callbacks/XCallback.java",
+            "de/robv/android/xposed/callbacks/XC_LoadPackage.java",
     };
 
     private static void releasePluginBaseSources(ProjectLayout layout) throws IOException {

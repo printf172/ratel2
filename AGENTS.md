@@ -175,6 +175,17 @@ switchEnv / addUser / removeUser / updateMultiEnvAPISwitchStatus / switchEnvMode
 getHotmoduleStatus / updateHotmoduleStatus / killMe / executeCmd / updateHookStatus
 （对应 1.x managerbridge AIDL）。e2e：`./gradlew :examples:e2e-host:e2eCtl`。
 
+### Xposed 兼容层（de.robv.android.xposed.*）
+
+plugin-base 源码树带 Xposed API 最小兼容（随模块工程源码编译）：IXposedHookLoadPackage /
+XC_MethodHook（MethodHookParam/Unhook）/ XC_MethodReplacement / XposedBridge
+（hookMethod/hookAllMethods/unhookMethod/log/getXposedVersion）/ XposedHelpers 常用子集 /
+callbacks.XCallback、XC_LoadPackage。底层转发 `com.ratel.api.i`（LSPlant）。
+ModuleLoader 对不实现 ratel 入口接口的类，反射检测 IXposedHookLoadPackage 并构造
+LoadPackageParam 回调；模块工程 proguard keep `de.robv.android.xposed.**`；
+plugin-base compileOnly 加 android.jar。构造器 hook 不支持（打日志返回空）。
+e2e：`./gradlew :examples:e2e-host:e2eXposed`。
+
 ### Split APK（集合保持，禁合并）
 
 不做 arsc/dex/manifest 合并（bug 海）。只手术 base，其余 split 原样重签
@@ -218,6 +229,7 @@ init 生成标准 gradle 工程，全部产物走 AGP 标准链路（禁手写 d
 ./gradlew :examples:e2e-host:e2eVenv        # 一机多号全链（MULTI 切换/隔离，需设备）
 ./gradlew :examples:e2e-host:e2eHot         # 云端热发全链（本地 HttpServer，需设备）
 ./gradlew :examples:e2e-host:e2eCtl         # 群控控制通道（content call 驱动，需设备）
+./gradlew :examples:e2e-host:e2eXposed      # Xposed 兼容层（旧模块入口 + hook，需设备）
 ```
 
 - 环境：JDK 17+ / android-37 / NDK 30.0.16248370 / CMake 3.31.6。runtime 为 AGP

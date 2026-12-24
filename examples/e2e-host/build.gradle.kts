@@ -481,3 +481,62 @@ tasks.register("e2eCtl") {
         println("[e2e-ctl] 全链通过 (device=$serial)")
     }
 }
+
+/**
+ * Xposed 兼容层 e2e：模块实现 IXposedHookLoadPackage + XposedHelpers.findAndHookMethod，
+ * runtime 识别为 Xposed 入口并回调，hook 真实触发。
+ */
+tasks.register("e2eXposed") {
+    group = "ratel"
+    dependsOn(":toolchain:installDist", "assembleRelease")
+    outputs.upToDateWhen { false }
+
+    doLast {
+        var serial: String? = System.getenv("ANDROID_SERIAL")?.takeIf { it.isNotBlank() }
+        if (serial == null) {
+            serial = runCmd(adbPath, "devices", capture = true).lines()
+                .filter { it.endsWith("\tdevice") }
+                .firstOrNull()?.substringBefore("\t")
+        }
+        if (serial == null) {
+            println("[e2e-xposed] 无已连接设备，跳过")
+            return@doLast
+        }
+        println("[e2e-xposed] 目标设备: $serial")
+
+        val ratelBin = File(rootProject.projectDir, "toolchain/build/install/ratel/bin/ratel").absolutePath
+        val origin = File(project.buildDir, "outputs/apk/release/e2e-host-release.apk")
+        val ws = File(project.buildDir, "e2e-xposed-ws")
+        ws.deleteRecursively()
+        runCmd(ratelBin, "init", origin.absolutePath, "-o", ws.absolutePath)
+        File(ws, "module/src/main/java/ratel/module/Main.java").writeText(
+            File(project.projectDir, "xposed/ratel/module/Main.java").readText()
+        )
+        runCmd("./gradlew", "ratelBuild", "-q", dir = ws)
+        val outApk = File(ws, "out").listFiles { f: File -> f.name.endsWith("-ratel.apk") }!!.first()
+        try {
+            runCmd(adbPath, "-s", serial, "uninstall", "com.ratel.e2ehost", capture = true)
+        } catch (e: Exception) {
+            println("[e2e-xposed] uninstall 跳过")
+        }
+        runCmd(adbPath, "-s", serial, "install", outApk.absolutePath)
+        runCmd(adbPath, "-s", serial, "logcat", "-c")
+        runCmd(adbPath, "-s", serial, "shell", "am", "start", "-n",
+            "com.ratel.e2ehost/.MainActivity", capture = true)
+        Thread.sleep(7000)
+        val log = runCmd(adbPath, "-s", serial, "logcat", "-d", capture = true)
+        val needles = listOf(
+            "xposed module entry ok",
+            "xposed compat entry package=com.ratel.e2ehost",
+            "xposed onResume -> com.ratel.e2ehost.MainActivity"
+        )
+        var failed = false
+        for (n in needles) {
+            val hit = log.contains(n)
+            println("[e2e-xposed] ${if (hit) "PASS" else "FAIL"} $n")
+            if (!hit) failed = true
+        }
+        if (failed) throw GradleException("[e2e-xposed] 断言失败（设备 $serial）")
+        println("[e2e-xposed] 全链通过 (device=$serial)")
+    }
+}

@@ -175,6 +175,9 @@ final class ModuleLoader {
                     ((a) instance).a(param);
                     loaded++;
                     Bootstrap.log("module entry ok: " + entry + " @" + apk.getName());
+                } else if (tryXposedEntry(instance, moduleCl, param)) {
+                    loaded++;
+                    Bootstrap.log("xposed module entry ok: " + entry + " @" + apk.getName());
                 } else {
                     Bootstrap.log("module entry 未实现入口接口: " + entry);
                 }
@@ -185,6 +188,47 @@ final class ModuleLoader {
 
         loadNativeEntries(apk, packageName, nativeHookEnabled);
         return loaded;
+    }
+
+    /**
+     * Xposed 兼容入口：de.robv.android.xposed.IXposedHookLoadPackage（旧 Xposed/Rposed 模块
+     * 原样接入）。反射实现——runtime 不依赖 compat 类，只按类名/接口检测。
+     */
+    private static boolean tryXposedEntry(Object instance, ClassLoader moduleCl, b param) {
+        try {
+            Class<?> iface;
+            Class<?> lppCls;
+            try {
+                iface = Class.forName("de.robv.android.xposed.IXposedHookLoadPackage", false, moduleCl);
+                lppCls = Class.forName("de.robv.android.xposed.callbacks.XC_LoadPackage$LoadPackageParam",
+                        false, moduleCl);
+            } catch (ClassNotFoundException e) {
+                return false;
+            }
+            if (!iface.isInstance(instance)) {
+                return false;
+            }
+            Object lpp = lppCls.getDeclaredConstructor().newInstance();
+            setField(lpp, "packageName", param.a);
+            setField(lpp, "processName", param.b);
+            setField(lpp, "classLoader", param.c);
+            setField(lpp, "isFirstApplication", Boolean.TRUE);
+            java.lang.reflect.Method handle = iface.getMethod("handleLoadPackage", lppCls);
+            handle.invoke(instance, lpp);
+            return true;
+        } catch (Throwable t) {
+            Bootstrap.log("xposed entry 失败: " + t);
+            return false;
+        }
+    }
+
+    private static void setField(Object target, String name, Object value) throws Exception {
+        java.lang.reflect.Field f = target.getClass().getField(name);
+        if (name.equals("isFirstApplication")) {
+            f.setBoolean(target, Boolean.TRUE.equals(value));
+        } else {
+            f.set(target, value);
+        }
     }
 
     private static String readConfig(String apkPath) {

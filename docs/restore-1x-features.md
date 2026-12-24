@@ -46,7 +46,16 @@ hiddenapibypass / 现有 native 文件重定向 / 模块加载）上重写这些
     updateHotmoduleStatus / killMe / executeCmd / updateHookStatus；
   - 验收：`e2eCtl`（adb `content call` 驱动：状态、executeCmd、switchEnv 重启后生效）全过。
   - 待补：manager app（UI/应用列表/证书管理）、定时任务、无障碍服务、守护。
-- [ ] **P5 Rposed/Xposed 兼容层 + SuperAppium**
+- [~] **P5 Rposed/Xposed 兼容层 + SuperAppium** — Xposed 兼容层第一切片完成：
+  - `de.robv.android.xposed.*`（plugin-base 源码，模块工程随源码编译）：IXposedHookLoadPackage /
+    XC_MethodHook（MethodHookParam/Unhook）/ XC_MethodReplacement / XposedBridge
+    （hookMethod/hookAllMethods/unhookMethod/log/getXposedVersion）/ XposedHelpers 常用子集 /
+    callbacks.XCallback、XC_LoadPackage；
+  - 底层转发 ratel2 LSPlant hook（com.ratel.api.i）；runtime ModuleLoader 检测
+    IXposedHookLoadPackage 入口并构造 LoadPackageParam 回调；`i` 增 unhook 转发；
+  - 模块工程 proguard keep `de.robv.android.xposed.**`；plugin-base compileOnly 加 android.jar；
+  - 验收：`e2eXposed`（Xposed 模块入口 + XposedHelpers.findAndHookMethod 生效）全过。
+  - 待补：Rposed（com.virjar.ratel.api.rposed.*）别名包、SuperAppium、构造器 hook。
 
 ## 1. 旧版被砍功能清单（含出处）
 

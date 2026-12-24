@@ -16,6 +16,20 @@ tasks.withType<JavaCompile>().configureEach {
     options.release.set(8)
 }
 
+val androidJar: File = run {
+    val home = System.getenv("ANDROID_HOME") ?: System.getenv("ANDROID_SDK_ROOT")
+        ?: File(System.getProperty("user.home"), "Library/Android/sdk").absolutePath
+    val platforms = File(home, "platforms")
+    val dirs = platforms.listFiles { f -> f.isDirectory && f.name.startsWith("android-") }
+        ?.sortedBy { it.name } ?: emptyList()
+    dirs.lastOrNull()?.resolve("android.jar")?.takeIf { it.isFile }
+        ?: throw GradleException("android.jar not found under $platforms (set ANDROID_HOME)")
+}
+
 dependencies {
     compileOnly(project(":module-api:api"))
+    // Xposed 兼容层源码（de.robv.android.xposed.*）引用了 android.* 类型；模块工程侧
+    // 由 AGP 提供 android.jar，这里仅为 javac 提供 compileOnly（不打包）。android.jar
+    // 是 Java 8 字节码（class 52），与 options.release=8 兼容。
+    compileOnly(files(androidJar))
 }

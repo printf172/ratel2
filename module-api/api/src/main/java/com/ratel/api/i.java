@@ -47,4 +47,9 @@ public class i {
     public static String g() {
         return h.b.f();
     }
+
+    /** 语义：unhookMethod(target)——解绑方法上的 hook（Xposed 兼容层用）。 */
+    public static boolean h(Method target) {
+        return com.ratel.api.h.a.b(target);
+    }
 }
