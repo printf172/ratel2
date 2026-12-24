@@ -29,5 +29,23 @@ public class Main implements IXposedHookLoadPackage {
                         Log.i("RatelXposed", "xposed invokeOriginal ok=" + (r == null));
                     }
                 });
+        // 构造器 hook（LSPlant 支持构造器；after 应在构造体执行完后回调）
+        try {
+            Class<?> mc = lpparam.classLoader.loadClass("com.ratel.e2ehost.MainActivity");
+            java.lang.reflect.Constructor<?> ctor = mc.getDeclaredConstructor();
+            XposedBridge.hookMethod(ctor, new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    Log.i("RatelXposed", "xposed ctor before");
+                }
+
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    Log.i("RatelXposed", "xposed ctor after");
+                }
+            });
+        } catch (Throwable t) {
+            Log.i("RatelXposed", "xposed ctor hook failed: " + t);
+        }
     }
 }

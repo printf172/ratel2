@@ -19,6 +19,12 @@ final class Natives {
 
     static native boolean nativeUnhook(Method target);
 
+    /** 构造器 hook（LSPlant 支持 java.lang.reflect.Constructor）。 */
+    static native Object nativeHookConstructor(java.lang.reflect.Constructor<?> target,
+                                               Object hooker, Method callback);
+
+    static native boolean nativeUnhookConstructor(java.lang.reflect.Constructor<?> target);
+
     static native boolean nativeDeoptimize(Method method);
 
     /** 调用模块 so 的 ratel_module_init 入口（传 native API 表；so 已由 System.load 加载）。 */

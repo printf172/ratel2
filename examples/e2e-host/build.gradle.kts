@@ -635,7 +635,9 @@ tasks.register("e2eXposed") {
             "xposed module entry ok",
             "xposed compat entry package=com.ratel.e2ehost",
             "xposed onResume -> com.ratel.e2ehost.MainActivity",
-            "xposed invokeOriginal ok=true"
+            "xposed invokeOriginal ok=true",
+            "xposed ctor before",
+            "xposed ctor after"
         )
         var failed = false
         for (n in needles) {

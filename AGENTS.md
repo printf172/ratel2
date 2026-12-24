@@ -203,7 +203,8 @@ XC_MethodHook（MethodHookParam/Unhook）/ XC_MethodReplacement / XposedBridge
 callbacks.XCallback、XC_LoadPackage。底层转发 `com.ratel.api.i`（LSPlant）。
 ModuleLoader 对不实现 ratel 入口接口的类，反射检测 IXposedHookLoadPackage 并构造
 LoadPackageParam 回调；模块工程 proguard keep `de.robv.android.xposed.**`；
-plugin-base compileOnly 加 android.jar。构造器 hook 不支持（打日志返回空）。
+plugin-base compileOnly 加 android.jar。构造器 hook 已支持（api `f.e(Constructor, c)` /
+`f.f(Constructor)`；HookerAdapter target 为 Executable；Xposed/Rposed hookMethod 接受 Constructor）。
 invokeOriginalMethod 已支持（api `f.d(Method,Object,Object[])` → LSPlant backup）。
 e2e：`./gradlew :examples:e2e-host:e2eXposed`。
 

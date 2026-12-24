@@ -57,4 +57,14 @@ public class i {
     public static Object j(Method target, Object thisObject, Object[] args) throws Throwable {
         return com.ratel.api.h.a.d(target, thisObject, args);
     }
+
+    /** 语义：hookConstructor(target, handler)。 */
+    public static c.e k(java.lang.reflect.Constructor<?> target, c handler) {
+        return com.ratel.api.h.a.e(target, handler);
+    }
+
+    /** 语义：unhookConstructor(target)。 */
+    public static boolean l(java.lang.reflect.Constructor<?> target) {
+        return com.ratel.api.h.a.f(target);
+    }
 }

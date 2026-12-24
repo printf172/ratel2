@@ -393,7 +393,11 @@ Java_com_ratel_runtime_RatelJNI_registerNatives(JNIEnv *env, jclass, jstring cla
         {"nativeHookMethod",
          "(Ljava/lang/reflect/Method;Ljava/lang/Object;Ljava/lang/reflect/Method;)Ljava/lang/Object;",
          (void *) impl_nativeHookMethod},
+        {"nativeHookConstructor",
+         "(Ljava/lang/reflect/Constructor;Ljava/lang/Object;Ljava/lang/reflect/Method;)Ljava/lang/Object;",
+         (void *) impl_nativeHookMethod},
         {"nativeUnhook", "(Ljava/lang/reflect/Method;)Z", (void *) impl_nativeUnhook},
+        {"nativeUnhookConstructor", "(Ljava/lang/reflect/Constructor;)Z", (void *) impl_nativeUnhook},
         {"nativeDeoptimize", "(Ljava/lang/reflect/Method;)Z", (void *) impl_nativeDeoptimize},
     };
 

@@ -62,4 +62,30 @@ final class HookProviderImpl implements f {
             throw e.getCause() != null ? e.getCause() : e;
         }
     }
+
+    @Override
+    public c.e e(java.lang.reflect.Constructor<?> target, c handler) {
+        if (target == null || handler == null) {
+            return null;
+        }
+        try {
+            target.setAccessible(true);
+            HookerAdapter adapter = new HookerAdapter(handler, target);
+            Method callback = HookerAdapter.class.getMethod("callback", Object[].class);
+            Method backup = (Method) Natives.nativeHookConstructor(target, adapter, callback);
+            if (backup == null) {
+                return null;
+            }
+            adapter.backup = backup;
+            return new c.e(target);
+        } catch (Throwable t) {
+            Bootstrap.log("hookConstructor failed: " + target + " -> " + t);
+            return null;
+        }
+    }
+
+    @Override
+    public boolean f(java.lang.reflect.Constructor<?> target) {
+        return Natives.nativeUnhookConstructor(target);
+    }
 }

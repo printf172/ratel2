@@ -39,9 +39,11 @@
 - **Xposed / Rposed 兼容层**（P5，部分）
   - `de.robv.android.xposed.*` 最小 API + `com.virjar.ratel.api.rposed.*` 别名包
   - `invokeOriginalMethod`（经 LSPlant backup）已支持
+  - 构造器 hook（api f.e / f.f、Natives nativeHookConstructor / nativeUnhookConstructor、
+    Xposed/Rposed hookMethod / hookAllConstructors 支持 Constructor）
   - ModuleLoader 识别两种外部入口并回调；模块工程 proguard keep 兼容类
   - 验证：`e2eXposed`、`e2eRposed`
 - **验证矩阵**：API 37 模拟器全套 e2e 通过；API 33 模拟器全套 e2e 通过
   （e2e / e2eVenv / e2eHot / e2eCtl / e2eXposed / e2eRposed / e2eManager）
-- **已知未恢复**（详见 docs/restore-1x-features.md §8）：网络/文件特征（VPN 隐藏、SdcardFake、
-  /proc 等）；manager 证书管理、守护（Android 10+ 无 root 不可行）；SuperAppium、构造器 hook。
+- **已知未恢复**（详见 docs/restore-1x-features.md §8）：SdcardFake/SizeFake 等；证书写入管理；
+  SuperAppium。

@@ -45,14 +45,27 @@ public final class RposedBridge {
     }
 
     public static RC_MethodHook.Unhook hookMethod(Member hookMethod, RC_MethodHook callback) {
-        if (!(hookMethod instanceof Method)) {
-            throw new IllegalArgumentException("ratel2 Rposed 兼容层只支持方法 hook: " + hookMethod);
-        }
         if (callback == null) {
             throw new IllegalArgumentException("callback must not be null");
         }
-        final Method target = (Method) hookMethod;
-        c handler = new c() {
+        c handler = buildHandler(hookMethod, callback);
+        c.e handle;
+        if (hookMethod instanceof java.lang.reflect.Constructor) {
+            handle = i.k((java.lang.reflect.Constructor<?>) hookMethod, handler);
+        } else if (hookMethod instanceof Method) {
+            handle = i.a((Method) hookMethod, handler);
+        } else {
+            throw new IllegalArgumentException(
+                    "ratel2 Rposed 兼容层只支持 Method/Constructor: " + hookMethod);
+        }
+        if (handle == null) {
+            throw new IllegalStateException("hook failed: " + hookMethod);
+        }
+        return callback.new Unhook(hookMethod, handle);
+    }
+
+    private static c buildHandler(final Member target, final RC_MethodHook callback) {
+        return new c() {
             @Override
             public void a(c.d param) throws Throwable {
                 RC_MethodHook.MethodHookParam mp = new RC_MethodHook.MethodHookParam();
@@ -95,15 +108,12 @@ public final class RposedBridge {
                 }
             }
         };
-        c.e handle = i.a(target, handler);
-        if (handle == null) {
-            throw new IllegalStateException("hook failed: " + target);
-        }
-        return callback.new Unhook(target, handle);
     }
 
     public static void unhookMethod(Member hookMethod, RC_MethodHook callback) {
-        if (hookMethod instanceof Method) {
+        if (hookMethod instanceof java.lang.reflect.Constructor) {
+            i.l((java.lang.reflect.Constructor<?>) hookMethod);
+        } else if (hookMethod instanceof Method) {
             i.h((Method) hookMethod);
         }
     }
@@ -132,8 +142,15 @@ public final class RposedBridge {
 
     public static Set<RC_MethodHook.Unhook> hookAllConstructors(Class<?> hookClass,
                                                                  RC_MethodHook callback) {
-        log("hookAllConstructors 不支持（ratel2 底层只 hook 方法）: " + hookClass);
-        return new HashSet<>();
+        Set<RC_MethodHook.Unhook> result = new HashSet<>();
+        for (java.lang.reflect.Constructor<?> ctor : hookClass.getDeclaredConstructors()) {
+            try {
+                result.add(hookMethod(ctor, callback));
+            } catch (Throwable t) {
+                log(t);
+            }
+        }
+        return result;
     }
 
     /** 绕过 hook 直接调原方法（经 LSPlant backup）。 */

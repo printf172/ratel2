@@ -19,4 +19,10 @@ public interface f {
 
     /** 语义：invokeOriginalMethod(target, thisObject, args)——绕过 hook 调原方法。 */
     Object d(Method target, Object thisObject, Object[] args) throws Throwable;
+
+    /** 语义：hookConstructor(constructor, handler)（LSPlant 支持构造器 hook）。 */
+    c.e e(java.lang.reflect.Constructor<?> target, c handler);
+
+    /** 语义：unhookConstructor(constructor)。 */
+    boolean f(java.lang.reflect.Constructor<?> target);
 }

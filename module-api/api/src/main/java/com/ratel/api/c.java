@@ -63,7 +63,9 @@ public abstract class c {
 
         /** 语义：unhook()。 */
         public void b() {
-            if (this.a instanceof Method) {
+            if (this.a instanceof java.lang.reflect.Constructor) {
+                h.a.f((java.lang.reflect.Constructor<?>) this.a);
+            } else if (this.a instanceof Method) {
                 h.a.b((Method) this.a);
             }
         }

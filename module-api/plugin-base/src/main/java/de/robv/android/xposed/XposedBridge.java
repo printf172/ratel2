@@ -52,14 +52,27 @@ public final class XposedBridge {
     }
 
     public static XC_MethodHook.Unhook hookMethod(Member hookMethod, XC_MethodHook callback) {
-        if (!(hookMethod instanceof Method)) {
-            throw new IllegalArgumentException("ratel2 Xposed 兼容层只支持方法 hook: " + hookMethod);
-        }
         if (callback == null) {
             throw new IllegalArgumentException("callback must not be null");
         }
-        final Method target = (Method) hookMethod;
-        c handler = new c() {
+        c handler = buildHandler(hookMethod, callback);
+        c.e handle;
+        if (hookMethod instanceof java.lang.reflect.Constructor) {
+            handle = i.k((java.lang.reflect.Constructor<?>) hookMethod, handler);
+        } else if (hookMethod instanceof Method) {
+            handle = i.a((Method) hookMethod, handler);
+        } else {
+            throw new IllegalArgumentException(
+                    "ratel2 Xposed 兼容层只支持 Method/Constructor: " + hookMethod);
+        }
+        if (handle == null) {
+            throw new IllegalStateException("hook failed: " + hookMethod);
+        }
+        return callback.new Unhook(hookMethod, handle);
+    }
+
+    private static c buildHandler(final Member target, final XC_MethodHook callback) {
+        return new c() {
             @Override
             public void a(c.d param) throws Throwable {
                 XC_MethodHook.MethodHookParam mp = new XC_MethodHook.MethodHookParam();
@@ -103,15 +116,12 @@ public final class XposedBridge {
                 }
             }
         };
-        c.e handle = i.a(target, handler);
-        if (handle == null) {
-            throw new IllegalStateException("hook failed: " + target);
-        }
-        return callback.new Unhook(target, handle);
     }
 
     public static void unhookMethod(Member hookMethod) {
-        if (hookMethod instanceof Method) {
+        if (hookMethod instanceof java.lang.reflect.Constructor) {
+            i.l((java.lang.reflect.Constructor<?>) hookMethod);
+        } else if (hookMethod instanceof Method) {
             i.h((Method) hookMethod);
         }
     }
@@ -141,10 +151,17 @@ public final class XposedBridge {
         return result;
     }
 
-    /** 不支持：ratel2 底层只 hook 方法（构造器 hook 需要另一条链路）。 */
+    /** 构造器 hook（LSPlant 支持构造器；after 阶段在构造体执行完后回调）。 */
     public static Set<XC_MethodHook.Unhook> hookAllConstructors(Class<?> hookedClass,
                                                                  XC_MethodHook callback) {
-        log("hookAllConstructors 不支持（ratel2 底层只 hook 方法）: " + hookedClass);
-        return new HashSet<>();
+        Set<XC_MethodHook.Unhook> result = new HashSet<>();
+        for (java.lang.reflect.Constructor<?> ctor : hookedClass.getDeclaredConstructors()) {
+            try {
+                result.add(hookMethod(ctor, callback));
+            } catch (Throwable t) {
+                log("hookAllConstructors failed: " + ctor + " -> " + t);
+            }
+        }
+        return result;
     }
 }

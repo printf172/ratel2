@@ -13,10 +13,10 @@ import java.lang.reflect.Modifier;
 public final class HookerAdapter {
 
     final c handler;
-    final Method target;
+    final java.lang.reflect.Executable target;
     volatile Method backup; // nativeHook 成功后回填
 
-    public HookerAdapter(c handler, Method target) {
+    public HookerAdapter(c handler, java.lang.reflect.Executable target) {
         this.handler = handler;
         this.target = target;
     }
