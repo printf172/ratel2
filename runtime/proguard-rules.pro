@@ -38,3 +38,7 @@
 # 不警告
 -dontwarn org.lsposed.hiddenapibypass.**
 -dontwarn com.ratel.api.**
+
+# 混淆后的 runtime 内部类必须带包名，不能落到默认包（否则会与目标 app 的混淆短类名
+# 如 Lj;、La; 冲突，dex 合并时静默覆盖宿主类 —— 微信实测 NoSuchFieldError）。
+-repackageclasses 'com.ratel.rt'

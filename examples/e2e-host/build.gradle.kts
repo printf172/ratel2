@@ -297,7 +297,7 @@ tasks.register("e2eVenv") {
         // step1: 默认用户首次启动
         clearLogs()
         launch()
-        var log = waitFor("venv-bootid=")
+        var log = waitFor("venv-ver=")
         expect(log, "virtualEnv: model=MULTI user=default_0", "step1 运行时初始化 default_0")
         expect(log, "virtualEnv: redirect com.ratel.e2ehost", "step1 目录重定向已安装")
         expect(log, "venv-before=[]", "step1 default_0 首次启动数据为空")
@@ -372,7 +372,7 @@ tasks.register("e2eVenv") {
         // step3: user_1 启动（数据隔离）
         clearLogs()
         launch()
-        log = waitFor("venv-bootid=")
+        log = waitFor("venv-ver=")
         expect(log, "virtualEnv: model=MULTI user=user_1", "step3 重启后用户为 user_1")
         expect(log, "venv-before=[]", "step3 user_1 看不到 default_0 数据")
         expect(log, "venv-after=[<user_1>]", "step3 user_1 数据写入")
@@ -421,7 +421,7 @@ tasks.register("e2eVenv") {
         // step5: default_0 数据保留
         clearLogs()
         launch()
-        log = waitFor("venv-bootid=")
+        log = waitFor("venv-ver=")
         expect(log, "venv-user=default_0", "step5 重启后用户为 default_0")
         expect(log, "venv-before=[<default_0>]", "step5 default_0 数据保留")
         val fp5 = fpOf(log)
@@ -468,7 +468,7 @@ tasks.register("e2eVenv") {
         Thread.sleep(2000)
         clearLogs()
         launch()
-        log = waitFor("venv-bootid=")
+        log = waitFor("venv-ver=")
         expect(log, "venv-user=default_0", "step6 一键新机后用户不变")
         expect(log, "venv-before=[]", "step6 一键新机后数据清空")
         expect(log, "venv-vsys=[N]", "step6 一键新机后 native syscall 文件重置")

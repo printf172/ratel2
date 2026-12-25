@@ -3,6 +3,24 @@
 本文件记录 `restore-1x` 分支的改动：在 ratel 2.0 上恢复 ratel 1.x 被砍能力。
 设计、差距分析、剩余项见 [docs/restore-1x-features.md](docs/restore-1x-features.md)。
 
+## [2026-12-25] runtime R8 混淆包名隔离（修复与宿主混淆类冲突）
+
+- **目标**：微信重打包后启动崩溃 `NoSuchFieldError: No field a ... in class Lj;`，
+  原因是 runtime release R8 把内部实现类混淆到**默认包**（`La;`..`Lz;`、`La0;`..`Lz0;`），
+  与宿主（微信）自己的单字母混淆类冲突，dex 合并时把宿主类静默替换（构建日志“替换 19 类”）。
+- **改动**：`runtime/proguard-rules.pro` 增加 `-repackageclasses 'com.ratel.rt'`，混淆后的
+  runtime 内部类统一带包名；`com.ratel.api.**`/入口/JNI/Provider 等 keep 项语义不变。
+- **验证**：改后微信重打包构建“替换 1 类”（仅入口 Application 注入），安装启动到
+  `WelcomeActivity`；MULTI 下 `switchEnv user_1` 生效（进程按 user_1 重启、数据目录隔离、
+  serial 变化），切回 default_0 指纹恢复；`resetEnv` 生成新指纹。
+  抖音重打包启动 `MainActivity`，MULTI 下 envmock + svc trap 守护生效（微信/字节的 app so
+  包括 `libmetasec_ml.so` 218 处 svc 被改写），`addUser/switchEnv/resetEnv` 通过。
+- **遗留**：豌豆荚下载的小红书 9.60.0、快手 14.11.30 仅含 `armeabi-v7a`，模拟器只有
+  arm64-v8a 无法安装（原版也报 `INSTALL_FAILED_NO_MATCHING_ABIS`）；runtime 当前也只构建
+  arm64-v8a/x86_64，32 位 app 需要补 armeabi-v7a runtime 与 32 位设备再测。
+- **回滚**：删除 `runtime/proguard-rules.pro` 末尾的 `-repackageclasses 'com.ratel.rt'` 行并重建
+  runtime/toolchain。
+
 ## [2026-12-25] 内联 svc 裸系统调用拦截（实验工具类）
 
 - **目标**：补齐 libc hook / `syscall()` 包装覆盖不到的场景——风控 SDK 用内联汇编
