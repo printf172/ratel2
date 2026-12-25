@@ -3,6 +3,30 @@
 本文件记录 `restore-1x` 分支的改动：在 ratel 2.0 上恢复 ratel 1.x 被砍能力。
 设计、差距分析、剩余项见 [docs/restore-1x-features.md](docs/restore-1x-features.md)。
 
+## [2026-12-25] 内联 svc 裸系统调用拦截（实验工具类）
+
+- **目标**：补齐 libc hook / `syscall()` 包装覆盖不到的场景——风控 SDK 用内联汇编
+  `svc #0` 直接进内核读 `/proc`、`/sdcard` 等，进程内 inline hook 抓不到。
+- **改动**：新增 `runtime/src/main/cpp/syscall_guard.cpp`（随 envmock 启用）：
+  扫描 app 自身非系统 so（排除 libratel.so）可执行段的 `svc #0`，改写为模块专属
+  `brk #0x2A55`；SIGTRAP handler 读 ucontext 的 x8/x0..x5，对绝对路径类 syscall 套用现有
+  redirect 规则后用 raw svc 转发并回写 x0；扫点在 envmock init、模块 native 加载后、
+  后台每 500ms 扫 `/proc/self/maps`。JNI `nativeEnableSyscallGuard`，EnvMock 初始化末尾调用。
+  测试侧 `examples/e2e-host/venv/jni/nativemodule.c` 增加内联 `svc(openat)` 写
+  `/sdcard/ratel-venv-rawsvc.txt`，`Main.java`/`build.gradle.kts` 增加 step1/3/5/6 断言。
+  修了测试模块切用户时 `onResume` 反复被同一 intent extra 触发导致杀进程-重启循环（removeExtra）。
+- **调研结论**：seccomp 路线在 Android 多线程 app 不可用（API33 5.15：`NEW_LISTENER|TSYNC`
+  EINVAL、每进程单 listener EBUSY、TRAP 进程内 handler 自拦、fork helper 破坏 `/proc/self`
+  与 binder/hwbinder 的 fd 语义；app seccomp 策略禁 openat2/faccessat2）。参考项目：
+  outflanknl/seccomp-notify-injection、ydah/seccomp-notify、Linux seccomp_unotify(2)。
+  小红书 APK 未取得（apkpure/apkcombo/apkmirror 均连不通）；改成可复现的内联 svc 原生模块
+  作为真实调用形态样本，不声称反编译了小红书。
+- **影响**：API33 模拟器 `e2e` / `e2eVenv` / `e2eHot` / `e2eCtl` / `e2eXposed` / `e2eRposed` /
+  `e2eManager` / `e2eSuperAppium` / `e2eInstall` 全过（e2eVenv step1/3/5/6 新增 rawsvc 断言）。
+  限制：只支持 arm64；只拦 app 自身 so 的 svc；普通 libc 调用零额外开销；系统 so 不改写。
+- **回滚**：删除 `syscall_guard.cpp` 并在 `EnvMock.init` 去掉 `nativeEnableSyscallGuard()` 调用
+  （或还原本提交及 nativemodule/e2e 测试改动）；不涉及内核或外部依赖。
+
 ## [2026-12-24] 真机验证 + INSTALL 模式 + e2e 覆盖补齐
 
 - **INSTALL 模式实现**（P1）：设备指纹持久化（跨启动稳定）；检测到重装（apk mtime 变化）

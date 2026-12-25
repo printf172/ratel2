@@ -36,7 +36,9 @@ public class Main extends RatelModule {
                     target = activity.getIntent().getStringExtra("ratelSwitchUser");
                 }
                 if (target != null) {
-                    // 切换用户会杀进程：不写 marker，直接切
+                    // 切用户会杀进程；先去掉 extra，避免系统重启 Activity 时再次触发切换
+                    // （否则 onResume 每次都被同一个 extra 触发，形成杀进程-重启循环）
+                    activity.getIntent().removeExtra("ratelSwitchUser");
                     Log.i(TAG, "venv-switch-target=" + target);
                     VirtualEnv.switchUser(target);
                     return;
@@ -72,6 +74,7 @@ public class Main extends RatelModule {
                         + "|" + android.provider.Settings.Secure.getString(
                         activity.getContentResolver(), "oaid"));
                 Log.i(TAG, "venv-vsys=[" + read(new File("/sdcard/ratel-venv-syscall.txt")) + "]");
+                Log.i(TAG, "venv-rawsvc=[" + read(new File("/sdcard/ratel-venv-rawsvc.txt")) + "]");
                 Log.i(TAG, "venv-buildprop=" + buildPropLine("ro.product.model")
                         + "|" + buildPropLine("ro.build.fingerprint"));
                 Log.i(TAG, "venv-carrier=" + carrier(activity));

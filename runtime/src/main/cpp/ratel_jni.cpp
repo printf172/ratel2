@@ -32,6 +32,7 @@ extern "C" JNIEXPORT jboolean JNICALL impl_nativeSetFakeProperty(JNIEnv *env, jc
 extern "C" JNIEXPORT jboolean JNICALL impl_nativeSetFakeMtime(JNIEnv *env, jclass, jstring path, jlong mtime);
 extern "C" JNIEXPORT jboolean JNICALL impl_nativeRedirectSuspend(JNIEnv *env, jclass);
 extern "C" JNIEXPORT jboolean JNICALL impl_nativeRedirectResume(JNIEnv *env, jclass);
+extern "C" int ratel_syscall_guard_enable(void);
 
 // ---- liblzma 动态加载（系统 liblzma.so，无 scudo 冲突） ----
 
@@ -318,6 +319,10 @@ static void *resolve_art_symbol(const char *query, bool prefix) {
 
 // ---- JNI 动态注册（virjar 定版：不用静态 JNI 命名，class name 从 Java 侧传入） ----
 
+static jboolean impl_nativeEnableSyscallGuard(JNIEnv *, jclass) {
+    return ratel_syscall_guard_enable() == 0 ? JNI_TRUE : JNI_FALSE;
+}
+
 static jboolean impl_nativeInit(JNIEnv *env, jclass) {
     if (g_inited) return JNI_TRUE;
 
@@ -388,6 +393,7 @@ Java_com_ratel_runtime_RatelJNI_registerNatives(JNIEnv *env, jclass, jstring cla
         {"nativeWhitelistDir", "(Ljava/lang/String;)Z", (void *) impl_nativeWhitelistDir},
         {"nativeSetFakeProperty", "(Ljava/lang/String;Ljava/lang/String;)Z", (void *) impl_nativeSetFakeProperty},
         {"nativeSetFakeMtime", "(Ljava/lang/String;J)Z", (void *) impl_nativeSetFakeMtime},
+        {"nativeEnableSyscallGuard", "()Z", (void *) impl_nativeEnableSyscallGuard},
         {"nativeRedirectSuspend", "()Z", (void *) impl_nativeRedirectSuspend},
         {"nativeRedirectResume", "()Z", (void *) impl_nativeRedirectResume},
         {"nativeHookMethod",

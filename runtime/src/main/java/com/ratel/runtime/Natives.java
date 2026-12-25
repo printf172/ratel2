@@ -46,6 +46,9 @@ final class Natives {
     static native boolean nativeSetFakeMtime(String path, long mtime);
 
     /** 重定向豁免（runtime 内部读 patched apk 时挂起重定向）。 */
+    /** 内联 svc 裸 syscall 守护（svc→brk + SIGTRAP handler，arm64；拦截路径类系统调用）。 */
+    static native boolean nativeEnableSyscallGuard();
+
     static native boolean nativeRedirectSuspend();
 
     static native boolean nativeRedirectResume();

@@ -15,7 +15,7 @@ add_library(xz_static STATIC
 )
 target_include_directories(xz_static PRIVATE xz/include/linux xz/userspace xz/src)
 
-add_library(ratel SHARED ratel_jni.cpp ratel_native.cpp)
+add_library(ratel SHARED ratel_jni.cpp ratel_native.cpp syscall_guard.cpp)
 set_target_properties(ratel PROPERTIES CXX_STANDARD 23)
 target_include_directories(ratel PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/dobby/include

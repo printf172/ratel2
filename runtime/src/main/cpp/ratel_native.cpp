@@ -83,12 +83,15 @@ static void fire_watchers(const char *path, void *handle) {
 
 // ---- dlopen / android_dlopen_ext inline hook（所有顶层加载走 libdl stub，可全量拦截） ----
 
+extern "C" void ratel_syscall_guard_on_library_loaded(const char *path);
+
 static void *(*orig_dlopen)(const char *filename, int flag);
 
 static void *my_dlopen(const char *filename, int flag) {
     void *h = orig_dlopen(filename, flag);
     if (h != nullptr && filename != nullptr) {
         fire_watchers(filename, h);
+        ratel_syscall_guard_on_library_loaded(filename);
     }
     return h;
 }
@@ -99,6 +102,7 @@ static void *my_android_dlopen_ext(const char *filename, int flag, const void *e
     void *h = orig_android_dlopen_ext(filename, flag, extinfo);
     if (h != nullptr && filename != nullptr) {
         fire_watchers(filename, h);
+        ratel_syscall_guard_on_library_loaded(filename);
     }
     return h;
 }
@@ -795,6 +799,40 @@ static void ensure_fs_hooks() {
     LOGI("file redirect hooks installed: %d symbols", n);
 }
 
+/**
+ * 无堆分配的路径映射（svc trap 守护的 SIGTRAP handler 用；逻辑与 mapped() 一致）。
+ * handler 里不能分配堆内存，所以单独提供。
+ * 返回 1 = 命中重定向（out 写入新路径）；0 = 不映射。
+ */
+extern "C" int ratel_redirect_map_nomalloc(const char *path, char *out, size_t out_size) {
+    if (path == nullptr || out == nullptr || out_size == 0) return 0;
+    std::lock_guard<std::mutex> lk(g_redirect_mutex);
+    if (t_redirect_suspended) return 0;
+    const size_t plen = strlen(path);
+    for (const auto &w : g_whitelist) {
+        size_t n = (!w.empty() && w.back() == '/') ? w.size() - 1 : w.size();
+        if (plen >= n && strncmp(path, w.c_str(), n) == 0
+                && (plen == n || path[n] == '/')) {
+            return 0;
+        }
+    }
+    for (const auto &r : g_redirects) {
+        const size_t from_len = r.from.size();
+        bool hit = r.prefix
+                ? (plen >= from_len && strncmp(path, r.from.c_str(), from_len) == 0)
+                : (plen == from_len && strncmp(path, r.from.c_str(), from_len) == 0);
+        if (!hit) continue;
+        const size_t tail = r.prefix ? plen - from_len : 0;
+        const size_t need = r.to.size() + tail + 1;
+        if (need > out_size) return 0;
+        memcpy(out, r.to.c_str(), r.to.size());
+        if (tail > 0) memcpy(out + r.to.size(), path + from_len, tail);
+        out[r.to.size() + tail] = '\0';
+        return 1;
+    }
+    return 0;
+}
+
 /** 重定向豁免开关（runtime 内部读 patched apk 用；ZipFile 构造瞬间挂起）。 */
 __attribute__((visibility("default")))
 int ratel_redirect_suspend() {
@@ -958,6 +996,10 @@ extern "C" JNIEXPORT jboolean JNICALL
 impl_nativeModuleInit(JNIEnv *env, jclass, jstring soPath) {
     const char *path = env->GetStringUTFChars(soPath, nullptr);
     void *h = dlopen(path, RTLD_LAZY | RTLD_NOLOAD); // 已由 System.load 加载，仅取 handle
+    if (h != nullptr) {
+        // 模块 so 是 app 自己的库，装上 svc trap 守护后立即扫描其中内联 svc
+        ratel_syscall_guard_on_library_loaded(path);
+    }
     env->ReleaseStringUTFChars(soPath, path);
     if (h == nullptr) {
         LOGE("native module: dlopen NOLOAD failed");

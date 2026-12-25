@@ -76,6 +76,12 @@ final class EnvMock {
             installSize(fp);
             installOaidSdks(fp);
             installMoreSpoofs(fp);
+            try {
+                boolean ok = Natives.nativeEnableSyscallGuard();
+                Bootstrap.log("envMock: syscall guard " + (ok ? "enabled" : "unsupported"));
+            } catch (Throwable t) {
+                Bootstrap.log("envMock: syscall guard failed: " + t);
+            }
             Bootstrap.log("envMock: installed (persist=" + multi + ") serial=" + fp.serial);
         } catch (Throwable t) {
             Bootstrap.log("envMock init failed: " + t);

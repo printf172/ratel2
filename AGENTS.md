@@ -23,7 +23,8 @@ ratel（平头哥）新一代版本。PC 端 APK 工程化二开工具链，产�
 → 边界（java 层为主战场；加固 App 拉壳代码、so 内部可 hook 不可还原、RN/Flutter
 跨端栈业务在 JS/bundle——不承诺完整二开）。
 
-**明确不做**：对抗（svc/子进程/binder ioctl 不碰，入口方案被加固挡住就换方案，best-effort）。
+**明确不做**：系统性对抗（binder ioctl、子进程注入等）；入口方案被加固挡住就换方案，
+best-effort。裸 svc 守护作为 runtime 内实验工具提供（见 docs 第十一切片，arm64 限定）。
 支持 Android 10–17（API 29–37）。
 
 **restore-1x 分支（恢复 1.x 被砍能力）**：按 `docs/restore-1x-features.md` 分阶段恢复
@@ -175,7 +176,8 @@ getLong 与 baseband、运营商画像、蓝牙 MAC/名称、NetworkInterface.ge
 WifiManager.getScanResults 清空、安装来源伪装 Play 商店、StatFs Java 偏移（API 37 兜底）。
 native 高级 hook：libc `syscall()` 包装也走路径重定向（native 用 syscall(2) 直调覆盖）；模块原 API
 `ratel_module_init(api)` 有 Dobby `hook/unhook/resolve/watch_library` 可 hook app 自己的 so。内联
-`svc` 直连内核不拦截（需 seccomp/ptrace，未做）。
+`svc` 直连内核用 `svc → brk trap + SIGTRAP handler` 拦截（`syscall_guard.cpp`，arm64，只覆盖
+扫描到的 app 自身 so；系统 libc 内 svc 仍由 libc hook 覆盖）。
 
 ### 云端热发（hotModule.url）
 

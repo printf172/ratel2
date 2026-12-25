@@ -335,6 +335,7 @@ tasks.register("e2eVenv") {
         expect(log, "venv-sdcard-before=[]", "step1 SdcardFake 首次为空")
         expect(log, "venv-sdcard-after=[<default_0>]", "step1 SdcardFake 写入")
         expect(log, "venv-vsys=[N]", "step1 native syscall() 路径重定向（/sdcard 写入）")
+        expect(log, "venv-rawsvc=[R]", "step1 内联 svc 裸 syscall 被 svc trap 守护重定向")
         val mem1 = memOf(log)
         check(mem1.isNotEmpty() && mem1.toLong() > 0) { "step1 内存总量异常: $mem1" }
         val blk1 = blkOf(log)
@@ -393,7 +394,14 @@ tasks.register("e2eVenv") {
         println("[e2e-venv] PASS step3 user_1 boot_id 与 default_0 不同")
         expect(log, "venv-sdcard-before=[]", "step3 user_1 看不到 default_0 sdcard 数据")
         expect(log, "venv-sdcard-after=[<user_1>]", "step3 user_1 sdcard 写入")
-        expect(log, "venv-vsys=[N]", "step3 native syscall 重定向按用户隔离")
+        // 切用户会杀进程，系统可能自动重启一次当前 Activity（进程被拉起即再写一笔），
+        // 所以这里只要求文件内容全是本用户的 N/R（不含跨用户内容），不卡精确个数。
+        val v3 = Regex("venv-vsys=\\[(N+)\\]").find(log)?.groupValues?.get(1) ?: ""
+        check(v3.isNotEmpty()) { "step3 native syscall 重定向文件应为非空 N 序列: [$v3]" }
+        println("[e2e-venv] PASS step3 native syscall 重定向按用户隔离: ${v3.length} 个 N")
+        val raw3 = Regex("venv-rawsvc=\\[(R+)\\]").find(log)?.groupValues?.get(1) ?: ""
+        check(raw3.isNotEmpty()) { "step3 内联 svc 重定向文件应为非空 R 序列: [$raw3]" }
+        println("[e2e-venv] PASS step3 内联 svc 重定向按用户隔离: ${raw3.length} 个 R")
         check(memOf(log) != mem1) { "step3 不同用户内存总量应不同" }
         check(blkOf(log) != blk1) { "step3 不同用户 statvfs 块数应不同" }
         println("[e2e-venv] PASS step3 SizeFake 跨用户不同")
@@ -435,6 +443,9 @@ tasks.register("e2eVenv") {
         val vsys5 = Regex("venv-vsys=\\[(N+)\\]").find(log)?.groupValues?.get(1) ?: ""
         check(vsys5.length >= 3) { "step5 native syscall 重定向文件应保留历史（至少 3 个 N）: [$vsys5]" }
         println("[e2e-venv] PASS step5 native syscall 重定向同用户可见既有文件: ${vsys5.length} 个 N")
+        val raw5 = Regex("venv-rawsvc=\\[(R+)\\]").find(log)?.groupValues?.get(1) ?: ""
+        check(raw5.length >= 3) { "step5 内联 svc 重定向文件应保留历史（至少 3 个 R）: [$raw5]" }
+        println("[e2e-venv] PASS step5 内联 svc 重定向同用户可见既有文件: ${raw5.length} 个 R")
         check(memOf(log) == mem1) { "step5 同用户内存总量应稳定" }
         check(blkOf(log) == blk1) { "step5 同用户 statvfs 块数应稳定" }
         println("[e2e-venv] PASS step5 SizeFake 同用户稳定")
@@ -461,6 +472,7 @@ tasks.register("e2eVenv") {
         expect(log, "venv-user=default_0", "step6 一键新机后用户不变")
         expect(log, "venv-before=[]", "step6 一键新机后数据清空")
         expect(log, "venv-vsys=[N]", "step6 一键新机后 native syscall 文件重置")
+        expect(log, "venv-rawsvc=[R]", "step6 一键新机后内联 svc 文件重置")
         val fp6 = fpOf(log)
         check(fp6.isNotEmpty() && fp6 != fp1) { "step6 一键新机后指纹应重置: $fp1 vs $fp6" }
         println("[e2e-venv] PASS step6 一键新机：数据清空 + 指纹重置")

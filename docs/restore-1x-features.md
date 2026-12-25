@@ -112,8 +112,26 @@ hiddenapibypass / 现有 native 文件重定向 / 模块加载）上重写这些
     - 原生模块 API（已有）：`ratel_module_init(api)` 提供 Dobby inline `hook/unhook`、
       `resolve(lib, symbol)`、`watch_library(name, cb)` —— 可对 app 的 native .so（例如风控 SDK
       的 so）任意符号下 hook，或 dlopen 时回调后再 hook。
-    - 限制：内联汇编 `svc` 直连内核不经过 libc 符号，当前不拦截（需要 seccomp 用户通知
-      supervisor 或 ptrace，未做）；其它进程的系统调用不在进程内 hook 范围。
+    - 内联 svc 拦截（新增，arm64）：`runtime/src/main/cpp/syscall_guard.cpp` 在 envmock
+      启用时扫描 app 自身非系统 so（排除 libratel.so）可执行段的 `svc #0`（0xD4000001），
+      改写为 `brk #0x2A55`；SIGTRAP handler 从 ucontext 取 x8/x0..x5，对绝对路径类 syscall
+      （openat/newfstatat/faccessat/readlinkat/statx/mkdirat/unlinkat/renameat/renameat2/
+      openat2 等）套用同一 redirect 规则后用 raw svc 转发、回写 x0，PC+4 继续。扫描时机：
+      envmock init、模块 native 加载后、后台线程每 500ms 扫 `/proc/self/maps` 补偿运行期
+      dlopen/System.load 的 app so。普通 libc 调用零开销（系统 libc 内 svc 未改写，由
+      libc hook 覆盖）。e2eVenv 的 nativemodule 用内联 `svc(openat)` 写 `/sdcard`，断言跨
+      用户隔离与一键新机重置。
+    - 为什么没用 seccomp（API33 5.15 内核实测，供后续参考）：`NEW_LISTENER|TSYNC` 返回
+      EINVAL，且每进程仅一个 listener（第二个 EBUSY），多线程 app 无法用 USER_NOTIF 覆盖
+      所有线程；TSYNC+TRAP 的进程内 handler 自己也被 filter 拦（openat 递归）；fork helper
+      又会破坏 `/proc/self` 与 `/dev/hwbinder` 等必须同进程打开的 fd 语义（实测 hwbinder
+      mmap EINVAL）；app seccomp 策略也禁止 openat2/faccessat2（app 内直调被 SIGSYS 杀），
+      handler 无法用它们绕过。参考实现：outflanknl/seccomp-notify-injection（USER_NOTIF+
+      ADDFD）、ydah/seccomp-notify（Ruby 绑定）、Linux `seccomp_unotify(2)` / 内核 selftest；
+      进程内 inline hook 路线参考 Frida/Dobby 社区。
+    - 限制：x86_64 未实现（ucontext 寄存器布局按 arm64）；只覆盖扫描到的 app so 里的 svc，
+      系统 so/libc 内 svc 不改写（由 libc hook 覆盖）；加固壳对 svc 的混淆不处理；其它进程的
+      系统调用不在进程内 hook 范围。
   - 待补：无（P2 所列项已覆盖）。
 - [x] **P4 云端热发**：`project.yaml` `hotModule.url` → `ratel-config.json` hotModuleUrl；主进程
   异步拉取配置（沿用 1.x `{"status":0,"data":[{"fileHash","ossUrl","enable"}]}`），下载 +
