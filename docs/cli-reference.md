@@ -100,6 +100,26 @@ ratel hookable myproj 'com.example.ShortMethod#getVersion'
 ratel unpack myproj      # → out/unpacked-origin.apk（拷贝工作区不可变基准）
 ```
 
+## fix-adb-install —— 小米/MIUI/HyperOS 无 SIM 启用 adb install
+
+```bash
+ratel fix-adb-install [-s <serial>]
+```
+
+小米/红米设备没有 SIM 卡或未登录小米账号时，「USB 安装」「USB 调试(安全设置)」开关
+无法在开发者选项里打开，`adb install` 会报 `INSTALL_FAILED_USER_RESTRICTED`。
+本命令在 **已 root**（Magisk / KernelSU / APatch）的设备上：
+
+1. `setprop persist.security.adbinstall 1`（USB 安装）；
+2. `setprop persist.security.adbinput 1`（USB 调试安全设置，模拟点击需要）；
+3. HyperOS：把手机管家 `remote_provider_preferences.xml` 的
+   `permcenter_install_intercept_enabled` 原地改为 `false` 并重启手机管家进程。
+
+属性是持久化的；设置后 `adb install` 即可用（UI 里开关可能仍显示关闭，属正常）。
+非小米 ROM 或文件不存在时只设置属性并提示。无 root 会给出开源实现链接并返回 2。
+原理参考 `CHERWING/xiaomi_usb_security_bypass` 与
+`yanshen240-boop/hyperos-adb-install-fix`。
+
 ## install —— 安装产物
 
 ```bash

@@ -331,7 +331,7 @@ public final class GradleWorkspaceGenerator {
                 defaultConfig {
                     applicationId = "ratel.module"   // 仅构建标识，模块 apk 不安装
                     minSdk = 29
-                    ndk { abiFilters += "arm64-v8a" }
+                    ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
                 }
 
                 buildTypes {

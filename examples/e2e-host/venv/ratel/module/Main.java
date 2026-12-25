@@ -79,10 +79,33 @@ public class Main extends RatelModule {
                         + "|" + buildPropLine("ro.build.fingerprint"));
                 Log.i(TAG, "venv-carrier=" + carrier(activity));
                 Log.i(TAG, "venv-extra=" + extra(activity));
+                Log.i(TAG, "venv-sigs=" + sigSha(activity, activity.getPackageName())
+                        + "|" + sigSha(activity, "android"));
                 Log.i(TAG, "venv-ver=" + android.os.Build.VERSION.RELEASE + "|"
                         + android.os.Build.VERSION.SDK_INT);
             }
         });
+    }
+
+    /** 签名代理回归：宿主包应被替换为原始证书，其它包（android）必须保持原样。 */
+    private static String sigSha(Activity activity, String pkg) {
+        try {
+            android.content.pm.Signature[] sigs = activity.getPackageManager()
+                    .getPackageInfo(pkg, android.content.pm.PackageManager.GET_SIGNATURES)
+                    .signatures;
+            if (sigs == null || sigs.length == 0) {
+                return "";
+            }
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+            byte[] d = md.digest(sigs[0].toByteArray());
+            StringBuilder sb = new StringBuilder();
+            for (byte b : d) {
+                sb.append(String.format("%02x", b));
+            }
+            return sb.toString();
+        } catch (Throwable t) {
+            return "ERR:" + t;
+        }
     }
 
     /** SdcardFake：/sdcard 被重定向到每用户目录（marker 隔离验证）。 */

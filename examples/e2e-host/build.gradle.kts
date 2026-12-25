@@ -200,7 +200,8 @@ tasks.register("e2eVenv") {
         check(yamlText.contains("virtualEnvModel: DISABLE")) {
             "project.yaml 缺少 virtualEnvModel 字段：\n$yamlText"
         }
-        yaml.writeText(yamlText.replace("virtualEnvModel: DISABLE", "virtualEnvModel: MULTI"))
+        yaml.writeText(yamlText.replace("virtualEnvModel: DISABLE", "virtualEnvModel: MULTI")
+            .replace("syscallGuard: false", "syscallGuard: true"))
         File(ws, "module/src/main/java/ratel/module/Main.java").writeText(
             File(project.projectDir, "venv/ratel/module/Main.java").readText()
         )
@@ -361,6 +362,14 @@ tasks.register("e2eVenv") {
         val bt1 = btOf(extra1)
         check(bt1.startsWith("02:")) { "step1 蓝牙 MAC/名称伪装异常: $extra1" }
         println("[e2e-venv] PASS step1 版本一致/运营商/安装来源/扫描/网卡/蓝牙/SystemProperties 重载")
+        // 签名代理只应替换宿主包：android 包的签名必须保持原样（否则 WebViewFactory 等校验失败）
+        val sigParts = (Regex("venv-sigs=([^\\r\\n]+)").find(log)?.groupValues?.get(1) ?: "").trim().split("|")
+        check(sigParts.size == 2 && sigParts[0].isNotEmpty() && !sigParts[0].startsWith("ERR:")
+                && sigParts[1].isNotEmpty() && !sigParts[1].startsWith("ERR:")
+                && sigParts[0] != sigParts[1]) {
+            "step1 签名代理误替换了其它包签名（android 应与宿主不同）: $sigParts"
+        }
+        println("[e2e-venv] PASS step1 签名代理仅替换宿主包，android 包签名保持原样")
 
         // step2: 切到 user_1
         clearLogs()

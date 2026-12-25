@@ -71,13 +71,19 @@ public final class Bootstrap {
             log("hook runtime skip: apk/pkg unknown");
             return;
         }
-        String abi = android.os.Build.SUPPORTED_ABIS != null
-                && android.os.Build.SUPPORTED_ABIS.length > 0
-                ? android.os.Build.SUPPORTED_ABIS[0] : "arm64-v8a";
+        // 按“当前进程位数”选 ABI：32 位宿主进程（如 32 位小红书/快手）不能加载 arm64 so，
+        // 即使设备主 ABI 是 arm64-v8a。
+        String abi = null;
         File soDir = new File("/data/data/" + pkg + "/files/ratel/lib");
         File soFile = new File(soDir, "libratel.so");
-        if (!extractAsset(apkPath, "assets/ratel/lib/" + abi + "/libratel.so", soFile)) {
-            log("libratel.so missing for abi " + abi + ", hook runtime disabled");
+        for (String candidate : processAbiCandidates()) {
+            if (extractAsset(apkPath, "assets/ratel/lib/" + candidate + "/libratel.so", soFile)) {
+                abi = candidate;
+                break;
+            }
+        }
+        if (abi == null) {
+            log("libratel.so missing for process abis, hook runtime disabled");
             return;
         }
         try {
@@ -197,6 +203,17 @@ public final class Bootstrap {
         }
     }
 
+    /** 当前进程可加载的 ABI 候选（64 位进程只能加载 64 位 so，32 位宿主只能加载 32 位）。 */
+    static String[] processAbiCandidates() {
+        try {
+            if (android.os.Process.is64Bit()) {
+                return new String[]{"arm64-v8a", "x86_64"};
+            }
+        } catch (Throwable ignored) {
+        }
+        return new String[]{"armeabi-v7a", "x86"};
+    }
+
     static String packageName() {
         String pn = processName();
         if (pn != null) {
@@ -266,7 +283,7 @@ public final class Bootstrap {
         Object proxy = Proxy.newProxyInstance(
                 Bootstrap.class.getClassLoader(),
                 new Class[]{ipmClass},
-                new SignatureProxy(original, certB64));
+                new SignatureProxy(original, certB64, packageName()));
         spmField.set(null, proxy);
         // 已存在的 ApplicationPackageManager 实例里的 mPM 也要换（未来创建的会用 sPackageManager）
         patchExistingPackageManagers(activityThread, ipmClass, proxy);

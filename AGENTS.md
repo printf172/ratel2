@@ -177,7 +177,9 @@ WifiManager.getScanResults 清空、安装来源伪装 Play 商店、StatFs Java
 native 高级 hook：libc `syscall()` 包装也走路径重定向（native 用 syscall(2) 直调覆盖）；模块原 API
 `ratel_module_init(api)` 有 Dobby `hook/unhook/resolve/watch_library` 可 hook app 自己的 so。内联
 `svc` 直连内核用 `svc → brk trap + SIGTRAP handler` 拦截（`syscall_guard.cpp`，arm64，只覆盖
-扫描到的 app 自身 so；系统 libc 内 svc 仍由 libc hook 覆盖）。
+扫描到的 app 自身 so；系统 libc 内 svc 仍由 libc hook 覆盖）。**默认关闭**（project.yaml
+`syscallGuard: true` 才开）：抖音的 libsafemode/libnpth 自带 SIGTRAP 信号栈，brk 假 SIGTRAP
+会触发 ANR 死锁；开启后若检测到 SIGTRAP handler 被宿主接管会自动还原所有 brk 并停用。
 
 ### 云端热发（hotModule.url）
 

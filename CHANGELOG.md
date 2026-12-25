@@ -3,6 +3,38 @@
 本文件记录 `restore-1x` 分支的改动：在 ratel 2.0 上恢复 ratel 1.x 被砍能力。
 设计、差距分析、剩余项见 [docs/restore-1x-features.md](docs/restore-1x-features.md)。
 
+## [2026-12-25] 修复签名代理误伤其它包；svc 守护改为 opt-in + 自停用；小米无 SIM adb 安装
+
+- **签名代理 bug（我们自己的 bug）**：`SignatureProxy` 对**所有包**的
+  `getPackageInfo` 都替换成宿主证书，导致 WebViewFactory 校验 WebView 包签名失败
+  （抖音实测 WebView 初始化失败 → 崩溃恢复/SafeMode）。现只对 `packageName == 宿主包`
+  的 PackageInfo 替换签名与安装时间；其它包（WebView provider、插件、系统组件）原样返回。
+- **svc 守护冲突（我们自己的设计兼容问题）**：抖音 41.7.0 重打包 MULTI 下，main 等
+  `NanoStorage` class 锁、LegoHandler 在 `libsafemode/libnpth` 的 pthread mutex、另一线程
+  在 `art::SignalChain::Handler` 里等 npth mutex → ANR。根因是抖音 safemode/npth 自带
+  SIGTRAP 信号栈，而我们的 svc→brk 假 SIGTRAP 被其接管/重入。处理：
+  1. 新增 `project.yaml` `syscallGuard`（默认 **false**），envmock/MULTI 不再自动启用；
+  2. 守护记录所有 brk 站点；后台每 200ms 检查 `sigaction(SIGTRAP)` 是否仍是自己的 handler，
+     被接管则全部还原为 svc 并永久停用（`disable_guard_restore`）；
+  3. e2eVenv 显式 `syscallGuard: true` 继续验证内联 svc 重定向。
+  4. e2eVenv 增加签名代理回归断言：宿主包签名与 `android` 包签名必须不同（防再次误替换）。
+- **小米无 SIM adb 安装**：新增 `ratel fix-adb-install [-s serial]`（需 root）：设置
+  `persist.security.adbinstall=1` / `persist.security.adbinput=1`；HyperOS 额外原地改手机管家
+  `remote_provider_preferences.xml` 的 `permcenter_install_intercept_enabled=false` 并
+  force-stop 手机管家。原理参考 CHERWING/xiaomi_usb_security_bypass 与
+  yanshen240-boop/hyperos-adb-install-fix；不 root 无法改 persist 属性（命令会提示）。
+- **32 位 runtime（armeabi-v7a）**：`runtime` 增加 `armeabi-v7a` 构建（Dobby/LSPlant 32 位
+  编译通过）；`Bootstrap`/`ModuleLoader` 改为按 `Process.is64Bit()` 选 ABI（64 位进程
+  arm64/x86_64，32 位宿主 armeabi-v7a）；`ratel_jni.cpp` 的 libart ELF 解析由硬编码 Elf64
+  改成 `ElfW`（32/64 位通用，默认 libart 路径按 __LP64__ 选 lib/lib64）；toolchain 注入 runtime
+  so 与模块 CMake abiFilters 加 armeabi-v7a。小红书 9.60.0 / 快手 14.11.30 重打包产物已含
+  `assets/ratel/lib/armeabi-v7a/libratel.so`（svc 守护在 32 位仍为 unsupported）。
+- **验证**：runtime/toolchain 编译通过；SIGTRAP 冲突的根因来自其它会话留下的
+  `/private/tmp/anr_now.txt`；本轮 adb 上只有其它会话在用的模拟器（未连接真机），
+  WebView 修复 / svc 自停用 / 32 位真机运行均未实测，需真机回归。
+- **回滚**：`SignatureProxy` 去掉 hostPackage 过滤（不推荐）；svc 守护删
+  `syscallGuard`/`disable_guard_restore`；`fix-adb-install` 删除命令与文档。
+
 ## [2026-12-25] runtime R8 混淆包名隔离（修复与宿主混淆类冲突）
 
 - **目标**：微信重打包后启动崩溃 `NoSuchFieldError: No field a ... in class Lj;`，

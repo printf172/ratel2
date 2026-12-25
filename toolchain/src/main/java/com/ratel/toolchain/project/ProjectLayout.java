@@ -196,6 +196,9 @@ public class ProjectLayout {
         config.put("crcBypass", false);
         // 虚拟环境 / 一机多号：DISABLE | START_UP | INSTALL | MULTI（默认关）
         config.put("virtualEnvModel", "DISABLE");
+        // 裸 svc 守护（svc→brk + SIGTRAP handler）：与宿主自带的 SIGTRAP 信号栈可能冲突，
+        // 默认关闭，按 app 显式打开（MULTI/envMock 不依赖它）。
+        config.put("syscallGuard", false);
 
         // 云端热发：配置地址（http/https）；空 = 关闭
         Map<String, Object> hotModule = new LinkedHashMap<>();

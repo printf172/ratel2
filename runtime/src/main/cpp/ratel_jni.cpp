@@ -1,5 +1,5 @@
 // ratel 2.0 native bridge: LSPlant (Java method hook) + Dobby (inline hook)
-// ABI: arm64-v8a / x86_64（ELF64 解析通用）
+// ABI: arm64-v8a / armeabi-v7a / x86_64（ElfW 按当前 ABI 解析 32/64 位 ELF）
 #include <jni.h>
 #include <lsplant.hpp>
 #include <dobby.h>
@@ -161,13 +161,13 @@ static std::vector<uint8_t> xz_decompress(const uint8_t *in, size_t in_size) {
 /** 在 mini-ELF 数据中搜索符号。 */
 static void *search_in_elf_data(const uint8_t *data, size_t data_size,
                                  const char *query, bool prefix, uintptr_t base) {
-    if (data_size < sizeof(Elf64_Ehdr)) return nullptr;
-    auto *ehdr = (const Elf64_Ehdr *) data;
+    if (data_size < sizeof(ElfW(Ehdr))) return nullptr;
+    auto *ehdr = (const ElfW(Ehdr) *) data;
     if (memcmp(ehdr->e_ident, ELFMAG, SELFMAG) != 0) return nullptr;
     if (ehdr->e_shoff == 0 || ehdr->e_shnum == 0) return nullptr;
-    if (ehdr->e_shoff + ehdr->e_shnum * sizeof(Elf64_Shdr) > data_size) return nullptr;
+    if (ehdr->e_shoff + ehdr->e_shnum * sizeof(ElfW(Shdr)) > data_size) return nullptr;
 
-    auto *shdrs = (const Elf64_Shdr *) (data + ehdr->e_shoff);
+    auto *shdrs = (const ElfW(Shdr) *) (data + ehdr->e_shoff);
     if (ehdr->e_shstrndx >= ehdr->e_shnum) return nullptr;
     auto &shstr_sh = shdrs[ehdr->e_shstrndx];
     if (shstr_sh.sh_offset + shstr_sh.sh_size > data_size) return nullptr;
@@ -181,8 +181,8 @@ static void *search_in_elf_data(const uint8_t *data, size_t data_size,
             const auto &str_sh = shdrs[sh.sh_link];
             if (str_sh.sh_offset + str_sh.sh_size > data_size) continue;
 
-            auto *syms = (const Elf64_Sym *) (data + sh.sh_offset);
-            size_t count = sh.sh_size / sizeof(Elf64_Sym);
+            auto *syms = (const ElfW(Sym) *) (data + sh.sh_offset);
+            size_t count = sh.sh_size / sizeof(ElfW(Sym));
             const char *strs = (const char *) (data + str_sh.sh_offset);
 
             for (size_t j = 0; j < count; j++) {
@@ -224,12 +224,16 @@ static void locate_libart() {
         return 0;
     }, &ctx);
     if (g_libart.path.empty()) {
+#if defined(__LP64__)
         g_libart.path = "/apex/com.android.art/lib64/libart.so";
+#else
+        g_libart.path = "/apex/com.android.art/lib/libart.so";
+#endif
     }
     LOGI("libart base=%p path=%s", (void *) g_libart.base, g_libart.path.c_str());
 }
 
-static bool read_section(int fd, const Elf64_Shdr &sh, std::vector<uint8_t> *out) {
+static bool read_section(int fd, const ElfW(Shdr) &sh, std::vector<uint8_t> *out) {
     out->resize(sh.sh_size);
     size_t done = 0;
     while (done < sh.sh_size) {
@@ -249,15 +253,15 @@ static void *resolve_art_symbol(const char *query, bool prefix) {
     int fd = open(g_libart.path.c_str(), O_RDONLY);
     if (fd < 0) return nullptr;
 
-    Elf64_Ehdr ehdr{};
+    ElfW(Ehdr) ehdr{};
     if (pread(fd, &ehdr, sizeof(ehdr), 0) != sizeof(ehdr) ||
         memcmp(ehdr.e_ident, ELFMAG, SELFMAG) != 0) {
         close(fd);
         return nullptr;
     }
 
-    std::vector<Elf64_Shdr> shdrs(ehdr.e_shnum);
-    if (pread(fd, shdrs.data(), sizeof(Elf64_Shdr) * ehdr.e_shnum, ehdr.e_shoff) < 0) {
+    std::vector<ElfW(Shdr)> shdrs(ehdr.e_shnum);
+    if (pread(fd, shdrs.data(), sizeof(ElfW(Shdr)) * ehdr.e_shnum, ehdr.e_shoff) < 0) {
         close(fd);
         return nullptr;
     }
@@ -278,8 +282,8 @@ static void *resolve_art_symbol(const char *query, bool prefix) {
             if (sh.sh_type != want || sh.sh_link >= shdrs.size()) continue;
             std::vector<uint8_t> symtab, strtab;
             if (!read_section(fd, sh, &symtab) || !read_section(fd, shdrs[sh.sh_link], &strtab)) continue;
-            auto *syms = (Elf64_Sym *) symtab.data();
-            size_t count = symtab.size() / sizeof(Elf64_Sym);
+            auto *syms = (ElfW(Sym) *) symtab.data();
+            size_t count = symtab.size() / sizeof(ElfW(Sym));
             const char *strs = (const char *) strtab.data();
             for (size_t i = 0; i < count; i++) {
                 if (syms[i].st_name == 0 || syms[i].st_value == 0) continue;

@@ -112,12 +112,14 @@ hiddenapibypass / 现有 native 文件重定向 / 模块加载）上重写这些
     - 原生模块 API（已有）：`ratel_module_init(api)` 提供 Dobby inline `hook/unhook`、
       `resolve(lib, symbol)`、`watch_library(name, cb)` —— 可对 app 的 native .so（例如风控 SDK
       的 so）任意符号下 hook，或 dlopen 时回调后再 hook。
-    - 内联 svc 拦截（新增，arm64）：`runtime/src/main/cpp/syscall_guard.cpp` 在 envmock
-      启用时扫描 app 自身非系统 so（排除 libratel.so）可执行段的 `svc #0`（0xD4000001），
+    - 内联 svc 拦截（新增，arm64，**opt-in**）：`runtime/src/main/cpp/syscall_guard.cpp`
+      在项目配置 `syscallGuard: true`（且 envmock 启用）时扫描 app 自身非系统 so（排除
+      libratel.so）可执行段的 `svc #0`（0xD4000001），
       改写为 `brk #0x2A55`；SIGTRAP handler 从 ucontext 取 x8/x0..x5，对绝对路径类 syscall
       （openat/newfstatat/faccessat/readlinkat/statx/mkdirat/unlinkat/renameat/renameat2/
       openat2 等）套用同一 redirect 规则后用 raw svc 转发、回写 x0，PC+4 继续。扫描时机：
-      envmock init、模块 native 加载后、后台线程每 500ms 扫 `/proc/self/maps` 补偿运行期
+      envmock init、模块 native 加载后、后台线程扫 `/proc/self/maps`（前 5 秒 200ms，之后
+      500ms）补偿运行期
       dlopen/System.load 的 app so。普通 libc 调用零开销（系统 libc 内 svc 未改写，由
       libc hook 覆盖）。e2eVenv 的 nativemodule 用内联 `svc(openat)` 写 `/sdcard`，断言跨
       用户隔离与一键新机重置。
@@ -129,6 +131,17 @@ hiddenapibypass / 现有 native 文件重定向 / 模块加载）上重写这些
       handler 无法用它们绕过。参考实现：outflanknl/seccomp-notify-injection（USER_NOTIF+
       ADDFD）、ydah/seccomp-notify（Ruby 绑定）、Linux `seccomp_unotify(2)` / 内核 selftest；
       进程内 inline hook 路线参考 Frida/Dobby 社区。
+    - 与宿主 SIGTRAP 信号栈的冲突（实测抖音 41.7.0，**默认关闭的直接原因**）：抖音的
+      `libsafemode.so` / `libnpth.so` 自己安装 SIGTRAP 信号处理（字符串含 SIGTRAP /
+      `enableSignalHandlerNative` / `npth_signal_init`），并在信号处理里拿 npth 的
+      pthread mutex。本守护把 svc 改成 `brk` 产生的假 SIGTRAP 会被宿主信号栈接管，触发
+      ANR 死锁（ANR 栈：main 等 `NanoStorage` class 锁，LegoHandler 在
+      `libsafemode → libnpth → pthread_mutex_lock`，metasec-bg-handler 在
+      `art::SignalChain::Handler` 里等 npth mutex）。因此默认关闭，按 app 显式打开；
+      开启后后台线程每 200ms 检查 `sigaction(SIGTRAP)` 是否仍是本守护 handler，被接管就
+      把所有 brk 还原回 svc 并永久停用（`disable_guard_restore`，已记录站点地址）。
+      抖音这类带自带崩溃/安全模式信号 SDK 的 app 建议保持 `syscallGuard: false`
+      （envmock/MULTI 文件重定向不依赖它）。e2eVenv 显式设置 `syscallGuard: true` 验证。
     - 限制：x86_64 未实现（ucontext 寄存器布局按 arm64）；只覆盖扫描到的 app so 里的 svc，
       系统 so/libc 内 svc 不改写（由 libc hook 覆盖）；加固壳对 svc 的混淆不处理；其它进程的
       系统调用不在进程内 hook 范围。

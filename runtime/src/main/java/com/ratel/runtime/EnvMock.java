@@ -77,8 +77,16 @@ final class EnvMock {
             installOaidSdks(fp);
             installMoreSpoofs(fp);
             try {
-                boolean ok = Natives.nativeEnableSyscallGuard();
-                Bootstrap.log("envMock: syscall guard " + (ok ? "enabled" : "unsupported"));
+                // 裸 svc 守护与宿主自带 SIGTRAP 信号栈（崩溃/安全模式 SDK）可能冲突，
+                // 由项目配置显式开启；默认关闭，不影响 envMock/MULTI 文件重定向。
+                boolean guardOn = Bootstrap.runtimeConfig != null
+                        && Bootstrap.runtimeConfig.getBoolean("syscallGuard", false);
+                if (guardOn) {
+                    boolean ok = Natives.nativeEnableSyscallGuard();
+                    Bootstrap.log("envMock: syscall guard " + (ok ? "enabled" : "unsupported"));
+                } else {
+                    Bootstrap.log("envMock: syscall guard off (syscallGuard=false)");
+                }
             } catch (Throwable t) {
                 Bootstrap.log("envMock: syscall guard failed: " + t);
             }

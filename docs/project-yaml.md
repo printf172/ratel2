@@ -29,6 +29,8 @@ crcBypass: false                  # apk 完整性校验对抗（origin apk 全�
 
 virtualEnvModel: DISABLE          # 虚拟环境/一机多号：DISABLE | START_UP | INSTALL | MULTI
 
+syscallGuard: false               # 裸 svc 守护（svc→brk + SIGTRAP handler，arm64）；默认关
+
 hotModule:
   url: ""                         # 云端热发配置地址（http/https，空=关闭）
 
@@ -92,6 +94,21 @@ MULTI 的运行时可切换用户见模块 API `com.ratel.plugin.VirtualEnv`
 （`currentUser() / availableUsers() / switchUser() / addUser() / removeUser()`）。
 运行时不接受 API 切换时可把状态文件 `state.properties` 的 `disableApiSwitch` 置 true
 （`/data/data/<pkg>/files/ratel/state.properties`）。
+
+### syscallGuard
+
+裸系统调用守护：扫描 app 自身 so（排除系统库/libratel.so）里的内联 `svc #0`，改成
+`brk #0x2A55`，SIGTRAP handler 按现有 redirect 规则改写绝对路径类 syscall 后用 raw svc
+转发（覆盖 libc hook / `syscall()` 包装抓不到的风控 SDK 直调；仅 arm64）。
+
+- **默认 `false`**。它不是 MULTI/envmock 的一部分，按 app 显式打开。
+- **与宿主 SIGTRAP 冲突**：抖音 41.7.0 的 `libsafemode.so`/`libnpth.so` 自己安装 SIGTRAP
+  信号栈并在信号处理里拿 npth mutex；brk 产生的假 SIGTRAP 会触发宿主信号链路
+  → ANR/死锁（实测 main 卡 NanoStorage 锁、LegoHandler 卡 libnpth mutex）。
+- 开启时后台线程每 200ms 检查 `sigaction(SIGTRAP)`，一旦被宿主接管会立即把所有 brk
+  还原为 svc 并停用守护（所以不会永久破坏；但 200ms 窗口内仍可能有假信号）。
+- 建议：风控 SDK 用裸 svc 且 app 自带的崩溃/安全模式不是 SIGTRAP 信号体系时打开；
+  抖音/带 npth/safemode 类 SDK 的 app 保持关闭。
 
 ### hotModule.url
 

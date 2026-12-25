@@ -88,8 +88,15 @@ final class ModuleLoader {
         for (String so : soNames) {
             try {
                 File out = new File(libDir, so);
-                if (!extractZipEntry(apk, "lib/arm64-v8a/" + so, out)) {
-                    Bootstrap.log("native 模块缺 lib/arm64-v8a/" + so);
+                boolean extracted = false;
+                for (String abi : Bootstrap.processAbiCandidates()) {
+                    if (extractZipEntry(apk, "lib/" + abi + "/" + so, out)) {
+                        extracted = true;
+                        break;
+                    }
+                }
+                if (!extracted) {
+                    Bootstrap.log("native 模块缺当前 ABI 的 " + so);
                     continue;
                 }
                 System.load(out.getPath());

@@ -19,6 +19,7 @@ final class SignatureProxy implements InvocationHandler {
 
     private final Object original;
     private final String[] originCertB64;
+    private final String hostPackage;
     private volatile Object cachedSignatureArray; // Signature[]，构造一次复用
     private static int interceptCount = 0; // 前 3 次拦截打日志，证明代理真实生效
     private static volatile Object lastOriginalBinder; // dev 插件查询复用原 binder
@@ -40,10 +41,11 @@ final class SignatureProxy implements InvocationHandler {
         return overrideCertB64;
     }
 
-    SignatureProxy(Object original, String[] originCertB64) {
+    SignatureProxy(Object original, String[] originCertB64, String hostPackage) {
         this.original = original;
         lastOriginalBinder = original;
         this.originCertB64 = originCertB64;
+        this.hostPackage = hostPackage;
     }
 
     @Override
@@ -56,8 +58,13 @@ final class SignatureProxy implements InvocationHandler {
         }
         String name = method.getName();
         if (result == null || !(name.equals("getPackageInfo")
-                || name.equals("getPackageInfoAsUser")
-                || name.equals("getCurrentSnapshotCookie"))) {
+                || name.equals("getPackageInfoAsUser"))) {
+            return result;
+        }
+        // 只替换宿主自己的签名：其它包（WebView provider、插件、系统组件）的签名必须保持原样，
+        // 否则 WebViewFactory.verifyPackageInfo 会把 WebView 包当成被篡改而初始化失败
+        // （抖音实测：WebView 启动失败 -> 崩溃恢复/安全模式）。
+        if (!isHostPackage(result)) {
             return result;
         }
         try {
@@ -73,6 +80,18 @@ final class SignatureProxy implements InvocationHandler {
             Bootstrap.log("patch PackageInfo failed: " + t);
         }
         return result;
+    }
+
+    private boolean isHostPackage(Object packageInfo) {
+        if (hostPackage == null) {
+            return false;
+        }
+        try {
+            Object pkg = packageInfo.getClass().getField("packageName").get(packageInfo);
+            return hostPackage.equals(pkg);
+        } catch (Throwable t) {
+            return false;
+        }
     }
 
     private void patchPackageInfo(Object packageInfo) throws Exception {

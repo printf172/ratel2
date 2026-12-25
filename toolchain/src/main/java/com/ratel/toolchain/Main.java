@@ -3,6 +3,7 @@ package com.ratel.toolchain;
 import com.ratel.toolchain.command.BuildCommand;
 import com.ratel.toolchain.command.CertCommand;
 import com.ratel.toolchain.command.DoctorCommand;
+import com.ratel.toolchain.command.FixAdbInstallCommand;
 import com.ratel.toolchain.command.InitCommand;
 import com.ratel.toolchain.command.InstallCommand;
 import com.ratel.toolchain.command.HookableCommand;
@@ -34,6 +35,7 @@ import picocli.CommandLine.Command;
                 HookableCommand.class,
                 UnpackCommand.class,
                 InstallCommand.class,
+                FixAdbInstallCommand.class,
                 DoctorCommand.class,
         })
 public class Main implements Runnable {

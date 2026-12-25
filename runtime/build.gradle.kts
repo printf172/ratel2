@@ -30,8 +30,8 @@ android {
             }
         }
         ndk {
-            // x86_64：CI ubuntu 模拟器 / 云手机场景（native 侧 ELF64 解析与 dobby trampoline 均无架构硬编码）
-            abiFilters += listOf("arm64-v8a", "x86_64")
+            // x86_64：CI ubuntu 模拟器 / 云手机场景；armeabi-v7a：小红书/快手等 32 位宿主
+            abiFilters += listOf("arm64-v8a", "x86_64", "armeabi-v7a")
         }
     }
 
@@ -99,7 +99,7 @@ tasks.register("buildRuntime") {
         File(dist, "runtime.dex").writeBytes(dexSrc.readBytes())
 
         var soCount = 0
-        for (abi in listOf("arm64-v8a", "x86_64")) {
+        for (abi in listOf("arm64-v8a", "x86_64", "armeabi-v7a")) {
             val soSrc = File(buildDir, "intermediates/stripped_native_libs/${ratelVariant}/strip${buildTypeName}DebugSymbols/out/lib/$abi/libratel.so")
             if (soSrc.isFile) {
                 val libDir = File(dist, "lib/$abi")

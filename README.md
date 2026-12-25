@@ -40,7 +40,7 @@
 
 JDK 17+、Android SDK（需要 `android.jar`，通常你已有）。手机无需 root。
 
-支持 Android 10-17（arm64 真机 + 模拟器实证；x86_64 产物已含，覆盖模拟器/云手机场景）：
+支持 Android 10-17（arm64 真机 + 模拟器实证；x86_64 / armeabi-v7a 产物已含，覆盖模拟器/云手机与 32 位宿主）：
 Java 方法 hook、native inline hook、签名代理、crc 校验对抗、split APK——各版本实测矩阵见
 [AGENTS.md](AGENTS.md)。
 

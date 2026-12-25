@@ -100,6 +100,51 @@ static scanned_range g_ranges[256];
 static int g_range_count = 0;
 static pthread_mutex_t g_guard_mutex = PTHREAD_MUTEX_INITIALIZER;
 
+// 已改写的 svc 站点（按地址记录），用于 SIGTRAP handler 被宿主接管时全部还原为 svc。
+static uintptr_t g_patched_sites[8192];
+static int g_site_count = 0;
+
+static void sigtrap_handler(int, siginfo_t *, void *);
+
+/** 当前生效的 SIGTRAP handler 是否仍是我们安装的；宿主/第三方 SDK 会覆盖该信号。 */
+static bool sigtrap_handler_intact() {
+    struct sigaction cur;
+    memset(&cur, 0, sizeof(cur));
+    if (sigaction(SIGTRAP, nullptr, &cur) != 0) {
+        return false;
+    }
+    return (cur.sa_flags & SA_SIGINFO) != 0 && cur.sa_sigaction == sigtrap_handler;
+}
+
+static size_t page_size_bytes() {
+    size_t page = (size_t) sysconf(_SC_PAGESIZE);
+    return page == 0 ? 4096 : page;
+}
+
+/** 还原所有已改写的 svc 指令，并永久关闭守护（避免向宿主 SIGTRAP handler 发假信号）。 */
+static void disable_guard_restore(const char *reason) {
+    if (!g_enabled) return;
+    g_enabled = false;
+    uintptr_t sites[8192];
+    int n = 0;
+    pthread_mutex_lock(&g_guard_mutex);
+    n = g_site_count;
+    for (int i = 0; i < n; i++) sites[i] = g_patched_sites[i];
+    g_site_count = 0;
+    pthread_mutex_unlock(&g_guard_mutex);
+    size_t page = page_size_bytes();
+    for (int i = 0; i < n; i++) {
+        uintptr_t a = sites[i];
+        uintptr_t ps = a & ~(page - 1);
+        if (mprotect((void *) ps, page, PROT_READ | PROT_WRITE | PROT_EXEC) == 0) {
+            *(volatile uint32_t *) a = SG_SVC0;
+            __builtin___clear_cache((char *) ps, (char *) (ps + page));
+            mprotect((void *) ps, page, PROT_READ | PROT_EXEC);
+        }
+    }
+    SG_LOGE("svc guard disabled: %s; restored %d svc sites", reason, n);
+}
+
 static bool skip_lib(const char *name) {
     if (name == nullptr || name[0] != '/') return true;
     if (strstr(name, "libratel.so") != nullptr) return true;
@@ -114,7 +159,10 @@ static bool skip_lib(const char *name) {
 }
 
 static long patch_region(uintptr_t start, size_t size) {
-    if (size < 4) return 0;
+    if (size < 4 || !g_enabled) return 0;
+    // 宿主若自己接管 SIGTRAP（如抖音 safemode/npth 的信号栈），BRK 陷阱会被它抢走，
+    // 绝不能继续注入：直接拒绝改写，扫描线程随后会还原已改站点并停用守护。
+    if (!sigtrap_handler_intact()) return 0;
     pthread_mutex_lock(&g_guard_mutex);
     for (int i = 0; i < g_range_count; i++) {
         if (g_ranges[i].start == start && g_ranges[i].size == size) {
@@ -145,6 +193,11 @@ static long patch_region(uintptr_t start, size_t size) {
         if (w[i] == SG_SVC0) {
             w[i] = SG_BRK_WORD;
             patched++;
+            pthread_mutex_lock(&g_guard_mutex);
+            if (g_site_count < (int) (sizeof(g_patched_sites) / sizeof(g_patched_sites[0]))) {
+                g_patched_sites[g_site_count++] = (uintptr_t) &w[i];
+            }
+            pthread_mutex_unlock(&g_guard_mutex);
         }
     }
     __builtin___clear_cache((char *) start, (char *) (start + size));
@@ -175,7 +228,7 @@ static int scan_cb(struct dl_phdr_info *info, size_t, void *) {
 
 static void scan_all_libs() {
 #if defined(__aarch64__)
-    if (!g_enabled) return;
+    if (!g_enabled || !sigtrap_handler_intact()) return;
     dl_iterate_phdr(scan_cb, nullptr);
 #endif
 }
@@ -211,9 +264,16 @@ static void scan_proc_maps() {
 }
 
 static void *map_scan_thread(void *) {
+    int it = 0;
     for (;;) {
-        usleep(500 * 1000);
+        // 启动后几秒更密地检查，尽快发现宿主接管 SIGTRAP handler 并退出
+        usleep((it < 25 ? 200 : 500) * 1000);
+        it++;
         if (!g_enabled) break;
+        if (!sigtrap_handler_intact()) {
+            disable_guard_restore("SIGTRAP handler taken over by app");
+            break;
+        }
         scan_proc_maps();
     }
     return nullptr;

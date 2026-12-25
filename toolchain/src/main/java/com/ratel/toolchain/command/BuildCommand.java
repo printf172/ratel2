@@ -107,6 +107,7 @@ public class BuildCommand implements Callable<Integer> {
         String entryScheme = layout.configString("entry.scheme", "clinit");
         // 虚拟环境 / 一机多号模型（wrapper 配置，下发运行时）
         String virtualEnvModel = layout.configString("virtualEnvModel", "DISABLE");
+        boolean syscallGuard = Boolean.parseBoolean(layout.configString("syscallGuard", "false"));
         // 云端热发配置地址（空=关闭）
         String hotModuleUrl = layout.configString("hotModule.url", "");
         boolean injected = false;
@@ -147,7 +148,7 @@ public class BuildCommand implements Callable<Integer> {
                     java.util.List<String> certs = extractOriginCerts(layout);
                     overrides.put("assets/ratel/ratel-config.json",
                             buildRuntimeConfigJson(certs, entryScheme, devPackage, nativeHook,
-                                    virtualEnvModel, hotModuleUrl).getBytes());
+                                    virtualEnvModel, hotModuleUrl, syscallGuard).getBytes());
                     injected = true;
                     System.out.println("入口注入: ACF 方案"
                             + (originAcf != null ? "（原 ACF: " + originAcf + " → 链式委托）" : "（无原 ACF）"));
@@ -196,12 +197,12 @@ public class BuildCommand implements Callable<Integer> {
 
                     java.util.List<String> certs = extractOriginCerts(layout);
                     String configJson = buildRuntimeConfigJson(certs, entryScheme, devPackage, nativeHook,
-                            virtualEnvModel, hotModuleUrl);
+                            virtualEnvModel, hotModuleUrl, syscallGuard);
                     overrides.put("assets/ratel/ratel-config.json",
                             configJson.getBytes(java.nio.charset.StandardCharsets.UTF_8));
 
                     // native hook 运行时 so（按 abi 注入 assets，运行时释放到 filesDir 再 System.load）
-                    for (String abi : new String[]{"arm64-v8a", "x86_64"}) {
+                    for (String abi : new String[]{"arm64-v8a", "x86_64", "armeabi-v7a"}) {
                         byte[] so = readResource("/ratel/lib/" + abi + "/libratel.so");
                         if (so != null) {
                             overrides.put("assets/ratel/lib/" + abi + "/libratel.so", so);
@@ -347,7 +348,8 @@ public class BuildCommand implements Callable<Integer> {
     /** 运行时配置 json（loader 读取；SignatureProxy 手写解析，保持简单格式）。 */
     private static String buildRuntimeConfigJson(java.util.List<String> certs, String scheme,
                                                  String devPackage, boolean nativeHook,
-                                                 String virtualEnvModel, String hotModuleUrl) {
+                                                 String virtualEnvModel, String hotModuleUrl,
+                                                 boolean syscallGuard) {
         if (certs.isEmpty()) {
             // 未签名 origin：无证书可代理，runtime 跳过签名还原
             System.out.println("[entry] 无原始证书，签名代理不启用");
@@ -356,6 +358,7 @@ public class BuildCommand implements Callable<Integer> {
         sb.append("  \"scheme\": \"").append(scheme).append("\",\n");
         sb.append("  \"nativeHook\": ").append(nativeHook).append(",\n");
         sb.append("  \"virtualEnvModel\": \"").append(virtualEnvModel).append("\",\n");
+        sb.append("  \"syscallGuard\": ").append(syscallGuard).append(",\n");
         sb.append("  \"hotModuleUrl\": \"").append(hotModuleUrl == null ? "" : hotModuleUrl).append("\",\n");
         if (devPackage != null) {
             sb.append("  \"devPackage\": \"").append(devPackage).append("\",\n");
