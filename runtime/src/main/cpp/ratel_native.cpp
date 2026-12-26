@@ -872,6 +872,37 @@ static int my_posix_spawnp(pid_t *pid, const char *file,
 // ---- MULTI：给 app_process 子进程准备逻辑路径软链 ----
 // 在 app 进程内（正确 uid/SELinux 上下文）创建 /data/data/<pkg>/<name> ->
 // users/<user>/data/<name> 的软链；lib 重定向只作用于本进程，子进程需要通过软链看到同一份数据。
+// 把目录做成真实目录 + 文件硬链接（保持 /data/user/0/<pkg>/<name>/... 的逻辑路径
+// 不发生 symlink 解析，子进程里的路径相关逻辑看到的就是原路径；供 XHS daemon 的
+// app_asserts 使用）。
+static void ratel_sync_hardlink_dir(const char *actualDir, const char *linkDir) {
+    struct stat lst;
+    if (lstat(linkDir, &lst) == 0 && S_ISLNK(lst.st_mode)) {
+        unlink(linkDir);
+    } else if (lstat(linkDir, &lst) == 0 && !S_ISDIR(lst.st_mode)) {
+        return;
+    }
+    mkdir(linkDir, 0700);
+    DIR *d = opendir(actualDir);
+    if (d == nullptr) return;
+    struct dirent *e;
+    while ((e = readdir(d)) != nullptr) {
+        const char *name = e->d_name;
+        if (name[0] == '.' && (name[1] == 0 || (name[1] == '.' && name[2] == 0))) continue;
+        std::string src = std::string(actualDir) + "/" + name;
+        std::string dst = std::string(linkDir) + "/" + name;
+        struct stat st;
+        if (lstat(src.c_str(), &st) != 0 || !S_ISREG(st.st_mode)) continue;
+        struct stat dstSt;
+        if (lstat(dst.c_str(), &dstSt) == 0) {
+            if (S_ISREG(dstSt.st_mode) && dstSt.st_ino == st.st_ino) continue;
+            unlink(dst.c_str());
+        }
+        link(src.c_str(), dst.c_str());
+    }
+    closedir(d);
+}
+
 static void ratel_sync_symlinks_in_dir(const char *actualDir, const char *linkDir,
                                        bool skipRatel) {
     DIR *d = opendir(actualDir);
@@ -885,6 +916,13 @@ static void ratel_sync_symlinks_in_dir(const char *actualDir, const char *linkDi
         std::string target = std::string(actualDir) + "/" + name;
         std::string link = std::string(linkDir) + "/" + name;
         struct stat st;
+        if (strcmp(name, "app_asserts") == 0) {
+            struct stat srcSt;
+            if (lstat(target.c_str(), &srcSt) == 0 && S_ISDIR(srcSt.st_mode)) {
+                ratel_sync_hardlink_dir(target.c_str(), link.c_str());
+                continue;
+            }
+        }
         if (lstat(link.c_str(), &st) == 0) {
             if (!S_ISLNK(st.st_mode)) continue; // 不覆盖真实文件/目录
             char buf[PATH_MAX];
