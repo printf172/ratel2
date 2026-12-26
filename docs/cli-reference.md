@@ -112,8 +112,10 @@ ratel fix-adb-install [-s <serial>]
 
 1. `setprop persist.security.adbinstall 1`（USB 安装）；
 2. `setprop persist.security.adbinput 1`（USB 调试安全设置，模拟点击需要）；
-3. HyperOS：把手机管家 `remote_provider_preferences.xml` 的
-   `permcenter_install_intercept_enabled` 原地改为 `false` 并重启手机管家进程。
+3. 手机管家：把 `remote_provider_preferences.xml` 里的
+   `security_adb_install_enable` 置 `true`（HyperOS 1.x），
+   `permcenter_install_intercept_enabled` 置 `false`（HyperOS 4+ 第二道拦截），
+   原地改写保留 inode/属主，并 force-stop 手机管家进程。
 
 属性是持久化的；设置后 `adb install` 即可用（UI 里开关可能仍显示关闭，属正常）。
 非小米 ROM 或文件不存在时只设置属性并提示。无 root 会给出开源实现链接并返回 2。

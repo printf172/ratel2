@@ -773,7 +773,13 @@ static void ensure_fs_hooks() {
     n += hook_symbol("lstat64", (void *) my_lstat64, (void **) &orig_lstat64);
     n += hook_symbol("fstatat64", (void *) my_fstatat64, (void **) &orig_fstatat64);
     n += hook_symbol("access", (void *) my_access, (void **) &orig_access);
+#if !defined(__arm__)
+    // 32 位 ARM 上 bionic 的 faccessat 重定位后调用会 SIGSEGV（Dobby arm32 重定位问题，
+    // 用独立 32 位测试程序可复现；access 与 faccessat 同日 hook 时崩在 orig_faccessat）。
+    // 先跳过 faccessat：access 仍被 hook，且 libc access 内部调用未 hook 的 faccessat 正常工作。
+    // 32 位宿主直调 faccessat 的路径重定向缺失，记录在 docs 已知限制。
     n += hook_symbol("faccessat", (void *) my_faccessat, (void **) &orig_faccessat);
+#endif
     n += hook_symbol("mkdir", (void *) my_mkdir, (void **) &orig_mkdir);
     n += hook_symbol("mkdirat", (void *) my_mkdirat, (void **) &orig_mkdirat);
     n += hook_symbol("rmdir", (void *) my_rmdir, (void **) &orig_rmdir);

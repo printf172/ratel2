@@ -38,6 +38,14 @@ PUBLIC int DobbyHook(void *address, dobby_dummy_func_t replace_func, dobby_dummy
   routing->Prepare();
   routing->DispatchRouting();
 
+  // ratel patch: GenerateRelocatedCode() 失败时原实现仍返回成功（target 已被 patch、
+  // origin 指针不可用）——arm32 上 faccessat 等短函数重定位失败会直接 SIGSEGV。
+  // 重定位失败就不安装这个 hook，让调用方保留原始函数（hook_symbol 会打印失败）。
+  if (entry->relocated_addr == 0) {
+    ERROR_LOG("relocate failed, skip hook %p", address);
+    return RS_FAILED;
+  }
+
   // set origin func entry with as relocated instructions
   if (origin_func) {
     *origin_func = (dobby_dummy_func_t)entry->relocated_addr;

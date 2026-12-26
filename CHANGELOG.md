@@ -3,6 +3,35 @@
 本文件记录 `restore-1x` 分支的改动：在 ratel 2.0 上恢复 ratel 1.x 被砍能力。
 设计、差距分析、剩余项见 [docs/restore-1x-features.md](docs/restore-1x-features.md)。
 
+## [2026-12-26] 真机验证：HyperOS 无 SIM adb install 生效；Android 14 e2e；32 位运行时踩到 Dobby arm32 重定位坑
+
+- **设备**：Redmi 22011211C（matisse），HyperOS OS1.0 / Android 14 / API 34，Magisk root，
+  SIM 状态 ABSENT；LSPosed(zygisk_lsposed)、LSPatch 已装。`adb devices` 序列号
+  `6T7D7PDITKNNBUPF`。
+- **无 SIM adb install 实测通过**：`ratel fix-adb-install -s <serial>` 设置
+  `persist.security.adbinstall=1`、`persist.security.adbinput=1`，并在
+  `/data/data/com.miui.securitycenter/shared_prefs/remote_provider_preferences.xml` 中把
+  `security_adb_install_enable` 置 true（OS1.0；HyperOS 4 的
+  `permcenter_install_intercept_enabled=false` 也保留），原地改写保留 inode/属主；
+  之后 `adb install -r` 成功。命令修复了三个问题：忘记 `shell` 子命令、复杂脚本需
+  单参数+base64 传给远端 shell、需同时处理 `security_adb_install_enable` 与
+  `permcenter_install_intercept_enabled`；prefs 在 CE 锁定期间读不到，需设备解锁后执行。
+- **Android 14 真机 e2e**：`e2e`（bootstrap/lsplant/module/crcBypass/资源重建等）全过；
+  e2eVenv（含签名代理新断言、svc guard opt-in）本轮尚未跑。
+- **32 位（armeabi-v7a）实测**：
+  - 通过 `ratelBuild` 产物含 v7a `libratel.so`/`libnativemodule.so`；真机快手 14.11.30
+    (32 位) DISABLE 模式可正常启动到 HomeActivity，LSPlant/模块 hook/签名代理/onResume 正常；
+  - MULTI 模式启动崩溃 SIGSEGV（pc 在 ashmem 映射）：用独立 32 位程序复现，根因是
+    **Dobby 在 arm32 上 hook bionic `faccessat` 后调用 orig 会崩溃**（`access`/`openat`
+    hook 正常）；已做两处处理：DobbyHook 重定位失败时不再假装成功（ratel patch），
+    以及 arm32 暂不 hook `faccessat`（保留 `access`；`libc access` 内部调用未 hook 的
+    faccessat 可工作）。32 位 MULTI 结果待重连真机复测；32 位直调 faccessat 的路径重定向
+    暂缺失。
+- **UniXposed**（另一个仓库）：完成现代化并构建出 debug/release APK（Sekiro 坐标迁移、
+  fastjson→Gson、androidx.multidex、AGP/Gradle/JDK17/compileSdk35/targetSdk35/NDK28/CMake3.22、
+  双 ABI 32/64 位 libpmm、移除 loadLibrary0 反射等）；设备端 LSPosed 验证待真机重连。
+- **回滚**：`fix-adb-install` 回退命令；Dobby 补丁/arm32 faccessat 跳过按文件回退。
+
 ## [2026-12-25] 修复签名代理误伤其它包；svc 守护改为 opt-in + 自停用；小米无 SIM adb 安装
 
 - **签名代理 bug（我们自己的 bug）**：`SignatureProxy` 对**所有包**的

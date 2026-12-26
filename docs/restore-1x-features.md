@@ -145,6 +145,11 @@ hiddenapibypass / 现有 native 文件重定向 / 模块加载）上重写这些
     - 限制：x86_64 未实现（ucontext 寄存器布局按 arm64）；只覆盖扫描到的 app so 里的 svc，
       系统 so/libc 内 svc 不改写（由 libc hook 覆盖）；加固壳对 svc 的混淆不处理；其它进程的
       系统调用不在进程内 hook 范围。
+    - armeabi-v7a（32 位）运行时已构建：Bootstrap/ModuleLoader 按 `Process.is64Bit()` 选
+      ABI，libart ELF 解析改 `ElfW`，toolchain 注入 v7a runtime 与模块 so。实测 32 位快手
+      DISABLE 模式可启动；MULTI 模式踩到 Dobby arm32 重定位 bug（hook bionic `faccessat` 后
+      调 orig 崩），已让 DobbyHook 在重定位失败时返回失败，并在 arm32 暂不 hook `faccessat`
+      （`access`/`openat` 仍 hook），32 位直调 faccessat 路径重定向暂缺，需真机复测。
   - 待补：无（P2 所列项已覆盖）。
 - [x] **P4 云端热发**：`project.yaml` `hotModule.url` → `ratel-config.json` hotModuleUrl；主进程
   异步拉取配置（沿用 1.x `{"status":0,"data":[{"fileHash","ossUrl","enable"}]}`），下载 +

@@ -4,6 +4,7 @@ import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 
 import java.io.File;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -42,7 +43,7 @@ public class FixAdbInstallCommand implements Callable<Integer> {
             System.err.println("adb 未找到：设置 ANDROID_HOME 或将 platform-tools 加入 PATH");
             return 1;
         }
-        String uid = runCapture(adb, "su", "-c", "id");
+        String uid = runCapture(adb, "shell", "su", "-c", "id");
         if (uid == null || !uid.contains("uid=0")) {
             System.err.println("未检测到 root（su -c id 没有 uid=0）。");
             System.err.println("该修复需要 root（Magisk/KernelSU/APatch）：普通 adb shell 无法改 persist 属性。");
@@ -51,27 +52,33 @@ public class FixAdbInstallCommand implements Callable<Integer> {
             return 2;
         }
         System.out.println("检测到 root，开始设置 MIUI/HyperOS adb 安装属性…");
-        runCapture(adb, "su", "-c", "setprop persist.security.adbinstall 1");
-        runCapture(adb, "su", "-c", "setprop persist.security.adbinput 1");
+        runCapture(adb, "shell", "su", "-c", "setprop persist.security.adbinstall 1");
+        runCapture(adb, "shell", "su", "-c", "setprop persist.security.adbinput 1");
         for (String prop : new String[]{
                 "persist.security.adbinstall", "persist.security.adbinput"}) {
-            String v = runCapture(adb, "getprop", prop);
+            String v = runCapture(adb, "shell", "getprop", prop);
             System.out.println("  " + prop + " = " + (v == null ? "?" : v.trim()));
         }
 
         // HyperOS 手机管家第二道拦截（原地改写保留 inode/SELinux context）
         String script = "f=" + SECCENTER_PREFS + "; "
                 + "if [ -f \"$f\" ]; then "
-                + "  if grep -q 'permcenter_install_intercept_enabled' \"$f\"; then "
-                + "    sed -E 's/(name=\"permcenter_install_intercept_enabled\"[^>]*value=\")true\"/\\1false\"/' \"$f\" "
+                + "  if grep -qE 'security_adb_install_enable|permcenter_install_intercept_enabled' \"$f\"; then "
+                + "    sed -E 's/(name=\"security_adb_install_enable\"[^>]*value=\")false\"/\\1true\"/; "
+                + "s/(name=\"permcenter_install_intercept_enabled\"[^>]*value=\")true\"/\\1false\"/' \"$f\" "
                 + "> /data/local/tmp/ratel_prefs.xml.tmp && "
                 + "cat /data/local/tmp/ratel_prefs.xml.tmp > \"$f\" && "
                 + "rm -f /data/local/tmp/ratel_prefs.xml.tmp; "
                 + "  fi; "
                 + "  am force-stop com.miui.securitycenter; "
-                + "  echo '--- prefs ---'; grep -o 'permcenter_install_intercept_enabled[^/]*' \"$f\" 2>/dev/null; "
+                + "  echo '--- prefs ---'; grep -oE '(security_adb_install_enable|permcenter_install_intercept_enabled)[^/]*' \"$f\" 2>/dev/null; "
                 + "else echo '未发现 com.miui.securitycenter prefs（非 HyperOS 或尚未初始化）'; fi";
-        String out = runCapture(adb, "su", "-c", script);
+        // 复杂脚本必须作为单参数交给远端 shell（adb shell 多参数是按空格拼接，会被外层 sh 拆散）；
+        // base64 避免脚本内引号/分号与 adb/外层 shell 冲突。
+        String b64 = java.util.Base64.getEncoder().encodeToString(
+                script.getBytes(StandardCharsets.UTF_8));
+        String out = runCapture(adb, "shell",
+                "su -c 'echo " + b64 + " | base64 -d | sh'");
         if (out != null && !out.isBlank()) {
             System.out.println(out.trim());
         }
