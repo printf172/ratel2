@@ -122,9 +122,12 @@
     另外旧测试数据下曾出现 libart `Class::SetStatus` SIGILL，清数据重装后消失（疑似旧数据/状态）。
     这两项待后续定位，不影响主界面启动。
   - 微信切换用户瞬间旧进程偶发 `[GT]ColdPool#11` SIGSEGV（未稳定复现）。
-- **小米兼容弹窗**：旧 targetSdk 应用（如快手 14.x targetSdk30）每次重启会弹系统
-  「此应用与最新版 Android 不兼容」，需手动点确定才能进；这不是 ratel 崩溃。已把自动点掉
-  逻辑加进 `scripts/verify-device-2026-12-26.sh`（`dismiss_compat`），自动化不要再把它误判卡死。
+- **小米兼容弹窗 + 应用隐私同意弹窗**：旧 targetSdk 应用（如快手 14.x targetSdk30）每次重启
+  会弹系统「此应用与最新版 Android 不兼容」，点确定后有些应用还会弹自己的隐私协议
+  （小红书/微信/抖音/快手等「同意」按钮），不点同意进不去。已把两种弹窗的自动处理加进
+  `scripts/verify-device-2026-12-26.sh` 的 `auto_consent`（`--consent-only` 可单独跑）；
+  真机实测 `--consent-only` 点掉小红书隐私同意后进入首页（"附近没有新笔记啦/登录查看更多精彩内容"）。
+  自动化不要把这些弹窗误判为卡死/崩溃。
 - **回滚**：`fix-adb-install` 回退命令；Dobby 补丁/arm32 faccessat 跳过按文件回退。
 
 ## [2026-12-25] 修复签名代理误伤其它包；svc 守护改为 opt-in + 自停用；小米无 SIM adb 安装

@@ -411,8 +411,9 @@ snakeyaml、hiddenapibypass（AAR）。
   重打包，AAR consumer rules 保留 Helper$* 成员名；真机小红书 9.60 启动通过。
 - **内置 Java trace**：`project.yaml` `trace.enabled/classes/methods/stack` →
   `TraceRuntime`，logcat `RatelTrace`；真机 e2e-venv 验证通过（见 CHANGELOG）。
-- **小米兼容弹窗**：快手等旧 targetSdk 应用每次重启会弹「此应用与最新版 Android 不兼容」，
-  需手动/自动点确定再进；自动化脚本要先处理弹窗，不要误判为卡死。
+- **小米兼容/隐私弹窗**：旧 targetSdk 应用每次重启会弹「此应用与最新版 Android 不兼容」，
+  点完确定后还会弹应用自己的隐私协议「同意」（小红书/微信/抖音/快手等），不点进不去；
+  自动化脚本 `auto_consent` / `--consent-only` 先自动点掉这两种弹窗，不要误判为卡死。
 - **小红书 ratel 9.60 未决**：辅助进程 `app_process32 com.xingin.tiny.daemon.e` 反复
   ClassNotFoundException/abort；旧测试数据下偶发 libart `Class::SetStatus` SIGILL（清数据重装消失）。
 - **快手 KWSecurity 调查（2026-12-26）**：原版 APK 在同机也初始化失败
