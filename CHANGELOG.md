@@ -92,6 +92,10 @@
   小红书 9.60.0 / 快手 14.11.30）已重建，原版微信/抖音/小红书尚未卸载安装测试（用户已同意
   直接卸载、数据可丢）；小红书 hiddenapibypass 类冲突、抖音 svcGuard=false、e2e trace 日志
   验证待完成。
+- **真机拖影**：2026-12-26 16:05 后 Redmi 22011211C 从 USB/adb 消失（ioreg 只剩 SanDisk），上述
+  trace / faccessat / 四应用重打包的设备端验证无法在本轮执行；已把待跑步骤固化到
+  `scripts/verify-device-2026-12-26.sh`（默认非破坏；`--repack` 才会卸载原版三应用），设备重连后
+  直接执行即可。手机常亮设置已保持（screen_off_timeout=2147483647、stay_on=15）。
 - **回滚**：`fix-adb-install` 回退命令；Dobby 补丁/arm32 faccessat 跳过按文件回退。
 
 ## [2026-12-25] 修复签名代理误伤其它包；svc 守护改为 opt-in + 自停用；小米无 SIM adb 安装
