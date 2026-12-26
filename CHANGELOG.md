@@ -52,6 +52,32 @@
   MikuTrace/GumTrace/jnitrace/stackplz 等能力对比）；按用户确认，unidbg/ratel2/UniXposed
   三个项目保持独立、不互相集成；本地 unidbg fork 为 `/Users/wangjie/IdeaProjects/printf172/unidbg`，
   需在 209 服务器运行。
+- **fix-adb-install 加固**：OS1.0 的 prefs 原本没有 `permcenter_install_intercept_enabled`，
+  之前只改 `security_adb_install_enable` 时手机管家重启后会再次拦截。现在缺失时自动在
+  `</map>` 前补写 `<boolean name="permcenter_install_intercept_enabled" value="false" />`，
+  并保留原地改写。真机验证：执行后启动手机管家（pid 存在），连续 `adb install -r` 均成功，
+  不再需要每次安装前重跑。
+- **快手 KWSecurity / NPE 调查**：把原版 `origin.apk` 装到同一台设备对照——原版也初始化失败
+  （`native errno[70117] msg[[]] me[100111]`），重打包版为
+  `KWSecurity sync initialize report:[1] me[100103]`，`apkmd5` 按各自 APK 不同；说明不是
+  ratel 重打包引入。HyperOS 弹的「此应用与最新版 Android 不兼容」经抓 UI 确认是系统
+  `android` 弹窗（title=快手），原版同样出现，因快手 targetSdk=30。后台
+  `com.kwai.framework.security` NPE 只在重打包版观察到一次，疑为 KWSecurity 初始化失败的
+  下游；未找到 ratel 侧可修项。
+- **UniXposed 业务 hook 开启并真机验证（原版应用，LSPosed 注入）**：
+  - 打开 `MainHookLoader` 里按包名分发的业务 hook：微信 `hookTopStoryWebView`/
+    `hookBizHistoryScroll`/`hookArticlePageForPermanentUrl`/`hookKanKanDatabaseContent`；
+    小红书 `WxHandler.hookXhsRegister`；抖音 `DouyinResponseCapture.hook`。
+  - LSPosed 模块 "milk" 作用域加入 com.tencent.mm / com.ss.android.ugc.aweme /
+    com.xingin.xhs；三个原版应用均能启动且无 FATAL。
+  - 微信：TopStoryJS/BizScroll/WxPerm/WxKanKan hook 安装成功；`[BizReq]` 子 hook 报
+    `ClassNotFoundException com.tencent.xweb.WebViewClient`（该版本类名变了，暂未修）。
+  - 抖音：`DouyinResponseCapture` 实际抓到响应并落盘
+    `/sdcard/Android/data/com.ss.android.ugc.aweme/files/DouyinCapture/*.txt`；有
+    `RetrofitMetrics.getUrl` NoSuchMethod 警告。
+  - 小红书：找到 `com.xingin.tiny.internal.t` 并 hook `a(int,Object[])`，日志已打印 URL/
+    请求头/byte[]/x-mini-gid/x-mini-s1 等返回值；原版小红书 9.16.0。
+  - 误加到 TrustMeAlready 的微信/抖音作用域已恢复（该模块保持原 XHS 作用域）。
 - **回滚**：`fix-adb-install` 回退命令；Dobby 补丁/arm32 faccessat 跳过按文件回退。
 
 ## [2026-12-25] 修复签名代理误伤其它包；svc 守护改为 opt-in + 自停用；小米无 SIM adb 安装

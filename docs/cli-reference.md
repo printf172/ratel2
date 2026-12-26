@@ -114,8 +114,12 @@ ratel fix-adb-install [-s <serial>]
 2. `setprop persist.security.adbinput 1`（USB 调试安全设置，模拟点击需要）；
 3. 手机管家：把 `remote_provider_preferences.xml` 里的
    `security_adb_install_enable` 置 `true`（HyperOS 1.x），
-   `permcenter_install_intercept_enabled` 置 `false`（HyperOS 4+ 第二道拦截），
-   原地改写保留 inode/属主，并 force-stop 手机管家进程。
+   `permcenter_install_intercept_enabled` 置 `false`（HyperOS 4+ 第二道拦截；
+   **OS1.0 该键原本不存在时也会自动补写**），原地改写保留 inode/属主，
+   并 force-stop 手机管家进程。
+   若执行前手机仍弹「允许 USB 调试吗？」，先点允许/一律允许并解锁（CE 未解锁时读不到 prefs）。
+   真机 Redmi 22011211C / HyperOS OS1.0 / Android 14 实测：执行后让手机管家进程重新启动，
+   连续 `adb install -r` 均成功，不需要每次安装前重跑。
 
 属性是持久化的；设置后 `adb install` 即可用（UI 里开关可能仍显示关闭，属正常）。
 非小米 ROM 或文件不存在时只设置属性并提示。无 root 会给出开源实现链接并返回 2。
