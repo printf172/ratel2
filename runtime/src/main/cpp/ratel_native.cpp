@@ -15,6 +15,7 @@
 #include <sys/statvfs.h>
 #include <sys/syscall.h>
 #include <unistd.h>
+#include <spawn.h>
 #include <utility>
 
 #include <mutex>
@@ -755,6 +756,112 @@ static long my_syscall(long number, ...) {
     return orig_syscall_fn(number, a0, a1, a2, a3, a4, a5);
 }
 
+// ---- 子进程 exec 路径翻译（MULTI）----
+// 父进程的 libc 路径已被重定向到 users/<user>/data，但子进程（如小红书 daemon 的
+// app_process32 + CLASSPATH=.../app_asserts/x.dex）没有我们的 libc hook，拿到的是逻辑路径。
+// 在 execve/exec*/posix_spawn* 前把 argv/envp 里的逻辑路径映射成实际用户路径。
+static char *ratel_translate_child_arg(const char *s) {
+    if (s == nullptr) return nullptr;
+    std::string b;
+    const char *m = mapped(s, &b);
+    if (m == nullptr || strcmp(m, s) == 0) return nullptr;
+    return strdup(m);
+}
+
+static char *ratel_translate_child_env(const char *s) {
+    if (s == nullptr) return nullptr;
+    const char *eq = strchr(s, '=');
+    if (eq == nullptr) return nullptr;
+    std::string val(eq + 1);
+    std::string b;
+    const char *m = mapped(val.c_str(), &b);
+    if (m == nullptr || strcmp(m, val.c_str()) == 0) return nullptr;
+    std::string out(std::string(s, eq + 1) + m);
+    return strdup(out.c_str());
+}
+
+static char **ratel_translate_child_array(char *const arr[], bool env) {
+    if (arr == nullptr) return nullptr;
+    size_t n = 0;
+    while (arr[n] != nullptr) n++;
+    char **out = (char **) calloc(n + 1, sizeof(char *));
+    if (out == nullptr) return nullptr;
+    bool changed = false;
+    for (size_t i = 0; i < n; i++) {
+        char *t = env ? ratel_translate_child_env(arr[i]) : ratel_translate_child_arg(arr[i]);
+        if (t != nullptr) {
+            out[i] = t;
+            changed = true;
+        } else {
+            out[i] = strdup(arr[i]);
+        }
+    }
+    out[n] = nullptr;
+    if (!changed) {
+        for (size_t i = 0; i < n; i++) free(out[i]);
+        free(out);
+        return nullptr;
+    }
+    return out;
+}
+
+typedef int (*execve_fn_t)(const char *, char *const[], char *const[]);
+static execve_fn_t orig_execve_hook = nullptr;
+static int my_execve(const char *path, char *const argv[], char *const envp[]) {
+    std::string b;
+    const char *mp = mapped(path, &b);
+    char **a = ratel_translate_child_array(argv, false);
+    char **e = ratel_translate_child_array(envp, true);
+    return orig_execve_hook(mp ? mp : path, a ? a : argv, e ? e : envp);
+}
+
+typedef int (*execv_fn_t)(const char *, char *const[]);
+static execv_fn_t orig_execv_hook = nullptr;
+static int my_execv(const char *path, char *const argv[]) {
+    std::string b;
+    const char *mp = mapped(path, &b);
+    char **a = ratel_translate_child_array(argv, false);
+    return orig_execv_hook(mp ? mp : path, a ? a : argv);
+}
+
+typedef int (*execvp_fn_t)(const char *, char *const[]);
+static execvp_fn_t orig_execvp_hook = nullptr;
+static int my_execvp(const char *file, char *const argv[]) {
+    char **a = ratel_translate_child_array(argv, false);
+    return orig_execvp_hook(file, a ? a : argv);
+}
+
+typedef int (*execvpe_fn_t)(const char *, char *const[], char *const[]);
+static execvpe_fn_t orig_execvpe_hook = nullptr;
+static int my_execvpe(const char *file, char *const argv[], char *const envp[]) {
+    char **a = ratel_translate_child_array(argv, false);
+    char **e = ratel_translate_child_array(envp, true);
+    return orig_execvpe_hook(file, a ? a : argv, e ? e : envp);
+}
+
+typedef int (*posix_spawn_fn_t)(pid_t *, const char *,
+        const posix_spawn_file_actions_t *, const posix_spawnattr_t *,
+        char *const[], char *const[]);
+static posix_spawn_fn_t orig_posix_spawn_hook = nullptr;
+static int my_posix_spawn(pid_t *pid, const char *path,
+        const posix_spawn_file_actions_t *fa, const posix_spawnattr_t *attr,
+        char *const argv[], char *const envp[]) {
+    std::string b;
+    const char *mp = mapped(path, &b);
+    char **a = ratel_translate_child_array(argv, false);
+    char **e = ratel_translate_child_array(envp, true);
+    return orig_posix_spawn_hook(pid, mp ? mp : path, fa, attr, a ? a : argv, e ? e : envp);
+}
+
+static posix_spawn_fn_t orig_posix_spawnp_hook = nullptr;
+static int my_posix_spawnp(pid_t *pid, const char *file,
+        const posix_spawn_file_actions_t *fa, const posix_spawnattr_t *attr,
+        char *const argv[], char *const envp[]) {
+    char **a = ratel_translate_child_array(argv, false);
+    char **e = ratel_translate_child_array(envp, true);
+    return orig_posix_spawnp_hook(pid, file, fa, attr, a ? a : argv, e ? e : envp);
+}
+
 static bool g_fs_hooks_installed = false;
 
 /** 惰性安装 libc 文件 API hook（重定向规则第一次注册时）。 */
@@ -798,6 +905,13 @@ static void ensure_fs_hooks() {
     n += hook_symbol("statvfs", (void *) my_statvfs, (void **) &orig_statvfs);
     n += hook_symbol("symlink", (void *) my_symlink, (void **) &orig_symlink);
     n += hook_symbol("link", (void *) my_link, (void **) &orig_link);
+    // 子进程 exec 路径翻译（MULTI；XHS daemon 通过 app_process + CLASSPATH 启动）
+    n += hook_symbol("execve", (void *) my_execve, (void **) &orig_execve_hook);
+    n += hook_symbol("execv", (void *) my_execv, (void **) &orig_execv_hook);
+    n += hook_symbol("execvp", (void *) my_execvp, (void **) &orig_execvp_hook);
+    n += hook_symbol("execvpe", (void *) my_execvpe, (void **) &orig_execvpe_hook);
+    n += hook_symbol("posix_spawn", (void *) my_posix_spawn, (void **) &orig_posix_spawn_hook);
+    n += hook_symbol("posix_spawnp", (void *) my_posix_spawnp, (void **) &orig_posix_spawnp_hook);
     LOGI("file redirect hooks installed: %d symbols", n);
 }
 

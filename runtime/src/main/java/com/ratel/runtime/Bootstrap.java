@@ -122,6 +122,11 @@ public final class Bootstrap {
             } catch (Throwable t) {
                 log("envMock init failed: " + t);
             }
+            try {
+                ChildProcessRedirect.install(pkg);
+            } catch (Throwable t) {
+                log("childProc redirect failed: " + t);
+            }
         }
         // 云端热发：主进程异步拉取得并落盘，下次启动由 ModuleLoader 加载
         try {

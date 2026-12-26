@@ -128,6 +128,22 @@
   `scripts/verify-device-2026-12-26.sh` 的 `auto_consent`（`--consent-only` 可单独跑）；
   真机实测 `--consent-only` 点掉小红书隐私同意后进入首页（"附近没有新笔记啦/登录查看更多精彩内容"）。
   自动化不要把这些弹窗误判为卡死/崩溃。
+- **小红书 daemon 修复尝试（待真机验证）**：
+  - 查明 XHS daemon 通过 `app_process32 /system/bin com/xingin.tiny.daemon.e` 启动，
+    `CLASSPATH=/data/user/0/com.xingin.xhs/app_asserts/fd2x1e4e2x3f1v2b1s.dex`；MULTI 下真实文件
+    在 `/data/data/.../files/ratel/users/<user>/data/app_asserts/...`，子进程没有 libc
+    重定向所以 ClassNotFound。
+  - 新增 `ChildProcessRedirect.java`：hook `ProcessBuilder.start()` 与 `Runtime.exec` 重载，
+    翻译 command/environment/directory 里的逻辑路径；另在 `ratel_native.cpp` 增加
+    execve/execv/execvp/execvpe/posix_spawn/posix_spawnp hook，翻译 argv/envp 路径。
+  - 已编译并重建小红书包；**设备随后离线，尚未验证最终效果**。
+- **待解决的 6 项当前状态**：
+  1. 小红书 daemon：已实现双层 exec 路径翻译，待真机验证；
+  2. 微信切用户 SIGSEGV：未复现、未修；
+  3. 小红书旧数据 SIGILL：清数据重装可恢复，根因未定位；
+  4. 快手 KWSecurity：原版同样失败（root/旧版本环境方向），未解；
+  5. native 指令级 trace：仍未集成（ratel 内置仅 Java 方法级 trace）；
+  6. UniXposed 未提交：已本地提交 `c0ab058`，但 GitHub 推送 SSL timeout，尚未推送成功。
 - **回滚**：`fix-adb-install` 回退命令；Dobby 补丁/arm32 faccessat 跳过按文件回退。
 
 ## [2026-12-25] 修复签名代理误伤其它包；svc 守护改为 opt-in + 自停用；小米无 SIM adb 安装
