@@ -23,8 +23,11 @@
 # RatelControlProvider 是群控/一机多号控制通道（manifest 注入硬编码类名）
 -keep class com.ratel.runtime.RatelControlProvider { *; }
 
-# hiddenapibypass：反射操作 hidden API，保留全部
--keep class org.lsposed.hiddenapibypass.** { *; }
+# hiddenapibypass：**不要 keep 类名**。让 R8 把整个 org.lsposed.hiddenapibypass 包
+# 混淆/重打包，否则 runtime 的前置 dex 会遮蔽宿主自带的同名类（小红书 9.60 实测启动
+# NoSuchMethodError: No static method a(ZZZ)V in HiddenApiBypass）。
+# AAR 自带 consumer rules 会保留 Helper$* 的成员名（反射 getDeclaredField/Method 依赖）。
+-dontwarn dalvik.system.VMRuntime
 
 # LSPlant 反射调用 callback + HookProviderImpl 反射取 callback Method
 -keep class com.ratel.runtime.HookerAdapter { *; }
@@ -36,7 +39,6 @@
 -keepattributes Signature
 
 # 不警告
--dontwarn org.lsposed.hiddenapibypass.**
 -dontwarn com.ratel.api.**
 
 # 混淆后的 runtime 内部类必须带包名，不能落到默认包（否则会与目标 app 的混淆短类名

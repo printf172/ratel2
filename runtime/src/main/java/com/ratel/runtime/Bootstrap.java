@@ -15,7 +15,8 @@ import java.util.zip.ZipFile;
 /**
  * ratel 2.0 loader 入口（由入口注入方案的 clinit 调用拉起）。
  *
- * <p>纯 Java、零第三方依赖（hiddenapibypass 打入 dex）。职责：</p>
+ * <p>纯 Java、零第三方依赖（hiddenapibypass 打入 dex，但由 R8 改名重打包，避免与
+ * 宿主自带的 org.lsposed.hiddenapibypass 冲突，如小红书 9.60）。职责：</p>
  * <ol>
  *   <li><b>签名代理（默认开启）</b>——重打包后绝大多数 app 因证书校验自杀（apktool 被弃用的
  *       根因）。方案：反射替换 ActivityThread.sPackageManager 为动态代理，

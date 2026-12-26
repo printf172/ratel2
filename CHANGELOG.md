@@ -82,20 +82,34 @@
   新增 `trace.enabled/classes/methods/stack`，构建期写入 `ratel-config.json`，运行时在 LSPlant
   就绪后延迟解析宿主类并用 hook 安装 before/after 回调，logcat tag `RatelTrace` 打印参数
   （byte[] 前 32 字节 hex）/返回值/异常/可选调用栈；类不存在最多重试 120s，带递归保护。
-  已编译进 runtime（dex 95764→100228B），e2e-venv 工程配置后构建成功且 APK 内配置字段正确；
-  **因真机在测试前离线，设备端日志验证尚未完成**。unidbg/MikuTrace 等外部工具保持独立。
-- **Dobby arm32 根因修复**：`InstructionRelocationARM.cc` 的 Thumb1 条件分支重定位基址写成
-  0xe000（无条件 b），正确基址是 0xd000，导致 `faccessat` 这类短函数重定位后执行流错乱
-  SIGSEGV。已修复并移除 arm32 跳过 faccessat 的临时规避（恢复直调重定向）；重建 runtime/
-  toolchain 与四个应用包。独立 32 位测试与快手 MULTI 复测**待在线上真机执行**。
-- **待真机（设备离线前未做）**：用当前 runtime 重打包的四应用（微信 8.0.81 / 抖音 41.7.0 /
-  小红书 9.60.0 / 快手 14.11.30）已重建，原版微信/抖音/小红书尚未卸载安装测试（用户已同意
-  直接卸载、数据可丢）；小红书 hiddenapibypass 类冲突、抖音 svcGuard=false、e2e trace 日志
-  验证待完成。
-- **真机拖影**：2026-12-26 16:05 后 Redmi 22011211C 从 USB/adb 消失（ioreg 只剩 SanDisk），上述
-  trace / faccessat / 四应用重打包的设备端验证无法在本轮执行；已把待跑步骤固化到
-  `scripts/verify-device-2026-12-26.sh`（默认非破坏；`--repack` 才会卸载原版三应用），设备重连后
-  直接执行即可。手机常亮设置已保持（screen_off_timeout=2147483647、stay_on=15）。
+  **真机验证通过**（e2e-venv 工程，MainActivity.onCreate）：
+  `trace: init classes=[...] methods=[onCreate, onResume]`、`hooks=1`、
+  `RatelTrace: -> ...#onCreate args=[null]`、`<- ...#onCreate = null`。
+  unidbg/MikuTrace 等外部工具保持独立。
+- **Dobby arm32 根因修复（真机验证通过）**：`InstructionRelocationARM.cc` 的 Thumb1 条件分支
+  重定位基址写成 0xe000（无条件 b），正确基址是 0xd000，导致 `faccessat` 这类短函数重定位后
+  执行流错乱 SIGSEGV。已修复并移除 arm32 跳过 faccessat 的临时规避（恢复直调重定向）。
+  32 位独立测试 RC=0、`faccessat /system=0`；快手 32 位 MULTI 装后正常到 HomeActivity。
+- **小红书 hiddenapibypass 冲突修复（真机验证通过）**：小红书 9.60 自带
+  `org.lsposed.hiddenapibypass.HiddenApiBypass`，runtime 前置 dex 覆盖它导致启动崩溃
+  `NoSuchMethodError: No static method a(ZZZ)V`。修复：去掉 proguard 对
+  `org.lsposed.hiddenapibypass.**` 的 keep，让 R8 整体混淆/重打包 runtime 内嵌的库
+  （AAR consumer rules 保留 Helper$* 成员名）；`runtime.dex` 中已无该原始类名；重打包小红书
+  9.60 启动到 `IndexActivityV2`，MULTI 正常。
+- **真机重打包测试（原版已卸载，用户确认数据可丢）**：
+  - 微信 8.0.81（arm64，MULTI）：装后到 WelcomeActivity，default_0 serial `sUCBsLwlzMLy`；
+    切 user_1 后 serial `6xeCFkvaccKl`。切换瞬间旧进程出现一次 `[GT]ColdPool#11` SIGSEGV
+    （需后续复现确认是否 WeChat 自身/切换竞争）。
+  - 抖音 41.7.0（arm64，MULTI，syscallGuard=false）：到 SplashActivity，default_0 serial
+    `rWzZFSXLu0yC`，user_1 `XBzjnqMkSjz2`，无 SafeMode/ANR；有正常的插件 ClassNotFound 警告。
+  - 小红书 9.60.0（只有 armeabi-v7a，MULTI）：修复 hiddenapibypass 后到 IndexActivityV2，
+    default_0 serial `pOOwyLXRhFWx`，user_1 `hEKTjGihPwb8`，v7a runtime/模块 so 加载正常。
+  - 三应用切换用户均 (DeadObjectException 为切用户主动杀进程的预期返回)。
+  - 未做：微信/抖音/快手重打包包未用最新 hiddenapibypass 混淆修复重建（只重建了小红书）；
+    UniXposed 的 LSPosed 作用域仍指向 com.tencent.mm/com.ss.android.ugc.aweme/com.xingin.xhs，
+    原版已卸载、现为 ratel 重打包包，可能被 LSPosed 同时注入，验证前应移除这几个作用域。
+- **设备反复离线**：16:05 后 Redmi 多次从 USB/adb 消失（ioreg 只剩 SanDisk），真机测试只能
+  趁在线窗口执行；脚本 `scripts/verify-device-2026-12-26.sh` 仍可作为回归入口。
 - **回滚**：`fix-adb-install` 回退命令；Dobby 补丁/arm32 faccessat 跳过按文件回退。
 
 ## [2026-12-25] 修复签名代理误伤其它包；svc 守护改为 opt-in + 自停用；小米无 SIM adb 安装

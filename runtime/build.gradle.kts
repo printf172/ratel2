@@ -3,14 +3,14 @@ plugins {
 }
 
 // ---- runtime 模块：完整 AGP app 流程（LSPatch patch-loader 同款）----
-// AGP 管 R8 → D8 → dex 合并（:api、hiddenapibypass 等 implementation 依赖自动入 dex）、
+// AGP 管 R8 → D8 → dex 合并（:api 等 implementation 依赖自动入 dex）、
 // native cmake、debug/release variant；dex/so 从 intermediates 提取，不手写 d8/AAR 解包
 // multiDex 关死：改名遮蔽方案要求 runtime 恰好一个 classes.dex
 
 android {
     namespace = "com.ratel.runtime"
     ndkVersion = "30.0.16248370"
-    // compileSdk 37：与项目目标 API 29-37 对齐；hiddenapibypass 6.2 的 AAR metadata 亦要求 37
+    // compileSdk 37：与项目目标 API 29-37 对齐
     compileSdk = 37
 
     defaultConfig {

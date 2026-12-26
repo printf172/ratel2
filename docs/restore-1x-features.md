@@ -149,10 +149,12 @@ hiddenapibypass / 现有 native 文件重定向 / 模块加载）上重写这些
       ABI，libart ELF 解析改 `ElfW`，toolchain 注入 v7a runtime 与模块 so。实测 32 位快手
       DISABLE 模式可启动；MULTI 模式踩到 Dobby arm32 重定位 bug（hook bionic `faccessat` 后
       调 orig 崩），已让 DobbyHook 在重定位失败时返回失败，并在 arm32 暂不 hook `faccessat`
-      （`access`/`openat` 仍 hook），32 位直调 faccessat 路径重定向暂缺。真机 32 位快手
-      MULTI 已复测通过（含用户切换）。快手 KWSecurity 初始化失败在原版 APK 上同样出现
-      （原版 native errno 70117 / me100111，重打包版 me100103 report1），不是重打包回归；
-      系统「此应用与最新版 Android 不兼容」弹窗对原版也会出现（targetSdk 30）。
+      的 Dobby Thumb 条件分支重定位 bug（0xe000→0xd000）已修复，arm32 `faccessat` hook
+      已恢复，真机独立测试与 32 位快手 MULTI 通过。快手 KWSecurity 初始化失败在原版 APK 上
+      同样出现（原版 native errno 70117 / me100111，重打包版 me100103 report1），不是重打包
+      回归；系统「此应用与最新版 Android 不兼容」弹窗对原版也会出现（targetSdk 30）。
+      小红书 9.60 自带 `org.lsposed.hiddenapibypass`，runtime 内嵌版本由 R8 改名重打包
+      （不 keep 类名）避免遮蔽，真机已能启动到 IndexActivityV2。
   - 待补：无（P2 所列项已覆盖）。
 - [x] **P4 云端热发**：`project.yaml` `hotModule.url` → `ratel-config.json` hotModuleUrl；主进程
   异步拉取配置（沿用 1.x `{"status":0,"data":[{"fileHash","ossUrl","enable"}]}`），下载 +

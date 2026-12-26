@@ -403,9 +403,14 @@ snakeyaml、hiddenapibypass（AAR）。
 
 ## 已知问题 / 待办
 
-- **32 位（armeabi-v7a）**：运行时/注入/双 ABI libpmm 已构建；Dobby arm32 重定位问题已定位并
-  修复——Thumb 条件分支重定位把基址写成 0xe000（无条件 b），应为 0xd000；已恢复 arm32
-  `faccessat` hook 并重新编译四应用包，真机复测待设备重连后进行（见 CHANGELOG）。
+- **32 位（armeabi-v7a）**：运行时/注入/双 ABI libpmm 已构建；Dobby arm32 重定位问题已修复
+  （Thumb b.cond 基址 0xe000→0xd000），恢复 arm32 `faccessat` hook，真机独立测试与快手
+  MULTI 已通过。
+- **hiddenapibypass**：runtime 的 hiddenapibypass 不能让 R8 keep 类名（会遮蔽宿主自带类，
+  小红书 9.60 实测 `NoSuchMethodError: a(ZZZ)V`）；当前 proguard 已去掉 keep，由 R8 混淆/
+  重打包，AAR consumer rules 保留 Helper$* 成员名；真机小红书 9.60 启动通过。
+- **内置 Java trace**：`project.yaml` `trace.enabled/classes/methods/stack` →
+  `TraceRuntime`，logcat `RatelTrace`；真机 e2e-venv 验证通过（见 CHANGELOG）。
 - **快手 KWSecurity 调查（2026-12-26）**：原版 APK 在同机也初始化失败
   （`native errno[70117] ... me[100111]`），ratel 重打包版为 `me[100103] sync initialize
   report:[1]`，因此不是重打包引入的回归，更像 root/Android14/旧版本环境问题；后台
