@@ -808,6 +808,7 @@ static char **ratel_translate_child_array(char *const arr[], bool env) {
 typedef int (*execve_fn_t)(const char *, char *const[], char *const[]);
 static execve_fn_t orig_execve_hook = nullptr;
 static int my_execve(const char *path, char *const argv[], char *const envp[]) {
+    LOGI("RatelExec: execve %s", path ? path : "(null)");
     std::string b;
     const char *mp = mapped(path, &b);
     char **a = ratel_translate_child_array(argv, false);
@@ -818,6 +819,7 @@ static int my_execve(const char *path, char *const argv[], char *const envp[]) {
 typedef int (*execv_fn_t)(const char *, char *const[]);
 static execv_fn_t orig_execv_hook = nullptr;
 static int my_execv(const char *path, char *const argv[]) {
+    LOGI("RatelExec: execv %s", path ? path : "(null)");
     std::string b;
     const char *mp = mapped(path, &b);
     char **a = ratel_translate_child_array(argv, false);
@@ -827,6 +829,7 @@ static int my_execv(const char *path, char *const argv[]) {
 typedef int (*execvp_fn_t)(const char *, char *const[]);
 static execvp_fn_t orig_execvp_hook = nullptr;
 static int my_execvp(const char *file, char *const argv[]) {
+    LOGI("RatelExec: execvp %s", file ? file : "(null)");
     char **a = ratel_translate_child_array(argv, false);
     return orig_execvp_hook(file, a ? a : argv);
 }
@@ -834,6 +837,7 @@ static int my_execvp(const char *file, char *const argv[]) {
 typedef int (*execvpe_fn_t)(const char *, char *const[], char *const[]);
 static execvpe_fn_t orig_execvpe_hook = nullptr;
 static int my_execvpe(const char *file, char *const argv[], char *const envp[]) {
+    LOGI("RatelExec: execvpe %s", file ? file : "(null)");
     char **a = ratel_translate_child_array(argv, false);
     char **e = ratel_translate_child_array(envp, true);
     return orig_execvpe_hook(file, a ? a : argv, e ? e : envp);
@@ -846,6 +850,7 @@ static posix_spawn_fn_t orig_posix_spawn_hook = nullptr;
 static int my_posix_spawn(pid_t *pid, const char *path,
         const posix_spawn_file_actions_t *fa, const posix_spawnattr_t *attr,
         char *const argv[], char *const envp[]) {
+    LOGI("RatelExec: posix_spawn %s", path ? path : "(null)");
     std::string b;
     const char *mp = mapped(path, &b);
     char **a = ratel_translate_child_array(argv, false);
@@ -857,9 +862,55 @@ static posix_spawn_fn_t orig_posix_spawnp_hook = nullptr;
 static int my_posix_spawnp(pid_t *pid, const char *file,
         const posix_spawn_file_actions_t *fa, const posix_spawnattr_t *attr,
         char *const argv[], char *const envp[]) {
+    LOGI("RatelExec: posix_spawnp %s", file ? file : "(null)");
     char **a = ratel_translate_child_array(argv, false);
     char **e = ratel_translate_child_array(envp, true);
     return orig_posix_spawnp_hook(pid, file, fa, attr, a ? a : argv, e ? e : envp);
+}
+
+// ---- MULTI：给 app_process 子进程准备逻辑路径软链 ----
+// 在 app 进程内（正确 uid/SELinux 上下文）创建 /data/data/<pkg>/<name> ->
+// users/<user>/data/<name> 的软链；lib 重定向只作用于本进程，子进程需要通过软链看到同一份数据。
+static void ratel_sync_symlinks_in_dir(const char *actualDir, const char *linkDir,
+                                       bool skipRatel) {
+    DIR *d = opendir(actualDir);
+    if (d == nullptr) return;
+    struct dirent *e;
+    while ((e = readdir(d)) != nullptr) {
+        const char *name = e->d_name;
+        if (name[0] == '.' && (name[1] == 0 || (name[1] == '.' && name[2] == 0))) continue;
+        if (strcmp(name, "files") == 0 || strcmp(name, "lib") == 0) continue;
+        if (skipRatel && strcmp(name, "ratel") == 0) continue;
+        std::string target = std::string(actualDir) + "/" + name;
+        std::string link = std::string(linkDir) + "/" + name;
+        struct stat st;
+        if (lstat(link.c_str(), &st) == 0) {
+            if (!S_ISLNK(st.st_mode)) continue; // 不覆盖真实文件/目录
+            char buf[PATH_MAX];
+            ssize_t n = readlink(link.c_str(), buf, sizeof(buf) - 1);
+            if (n > 0) {
+                buf[n] = 0;
+                if (target == buf) continue;
+            }
+            unlink(link.c_str());
+        }
+        symlink(target.c_str(), link.c_str());
+    }
+    closedir(d);
+}
+
+static bool ratel_sync_user_symlinks(const char *pkg, const char *dataRoot) {
+    if (pkg == nullptr || dataRoot == nullptr) return false;
+    bool prev = t_redirect_suspended;
+    t_redirect_suspended = true;
+    std::string base = std::string("/data/data/") + pkg;
+    ratel_sync_symlinks_in_dir(dataRoot, base.c_str(), true);
+    std::string filesActual = std::string(dataRoot) + "/files";
+    std::string filesLink = base + "/files";
+    mkdir(filesLink.c_str(), 0700);
+    ratel_sync_symlinks_in_dir(filesActual.c_str(), filesLink.c_str(), true);
+    t_redirect_suspended = prev;
+    return true;
 }
 
 static bool g_fs_hooks_installed = false;
@@ -1052,6 +1103,16 @@ impl_nativeRedirectSuspend(JNIEnv *, jclass) {
 extern "C" JNIEXPORT jboolean JNICALL
 impl_nativeRedirectResume(JNIEnv *, jclass) {
     return ratel_redirect_resume() == 0 ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+impl_nativeSyncUserSymlinks(JNIEnv *env, jclass, jstring pkgJ, jstring dataRootJ) {
+    const char *pkg = env->GetStringUTFChars(pkgJ, nullptr);
+    const char *dataRoot = env->GetStringUTFChars(dataRootJ, nullptr);
+    bool ok = ratel_sync_user_symlinks(pkg, dataRoot);
+    env->ReleaseStringUTFChars(pkgJ, pkg);
+    env->ReleaseStringUTFChars(dataRootJ, dataRoot);
+    return ok ? JNI_TRUE : JNI_FALSE;
 }
 
 // java 桥（RatelJNI 动态注册表引用）：文件重定向

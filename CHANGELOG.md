@@ -144,6 +144,20 @@
   4. 快手 KWSecurity：原版同样失败（root/旧版本环境方向），未解；
   5. native 指令级 trace：仍未集成（ratel 内置仅 Java 方法级 trace）；
   6. UniXposed 未提交：已本地提交 `c0ab058`，但 GitHub 推送 SSL timeout，尚未推送成功。
+- **小红书 daemon 进展（2026-12-26 晚）**：
+  - daemon 由 native `app_process32` 启动，CLASSPATH 逻辑路径 `/data/user/0/com.xingin.xhs/app_asserts/fd2x...dex`；
+    libc execve/posix_spawn hook 实测没有被触发（XHS 原生层可能直调 syscall），Java
+    ProcessBuilder/Runtime.exec hook 也没触发。改为 app 进程内创建 **app_data_file 同上下文软链**
+    `/data/data/com.xingin.xhs/app_asserts -> files/ratel/users/default_0/data/app_asserts`
+    （`Natives.nativeSyncUserSymlinks` + 200ms 后台同步线程）。修复后 daemon **能加载
+    `com.xingin.tiny.daemon.e` 类**（ClassNotFound 消失），但随后在 daemon 自己的
+    `com.xingin.tiny.daemon.l.a` SIGSEGV；原版 9.60 同机 daemon 不崩。
+  - 原版 XHS 同机也打印 `Bad JNI version passed to GetEnv: 1879114240`（不是 ratel 引入）。
+  - 推荐页没网：怀疑与 daemon 崩溃/重打包签名自检有关（daemon 用 PackageManager 取
+    PackageInfo/Signature 回传主进程；原版签名可用，ratel 版会拿到 ratel 开发证书）；
+    原版与 ratel 版目前都未登录，未做登录态下推荐接口对照，结论待定。
+  - 当前设备上装的是 ratel 9.60（最新 symlink 修复版）；TrustMeAlready 对 XHS 的 LSPosed
+    作用域已移除。
 - **回滚**：`fix-adb-install` 回退命令；Dobby 补丁/arm32 faccessat 跳过按文件回退。
 
 ## [2026-12-25] 修复签名代理误伤其它包；svc 守护改为 opt-in + 自停用；小米无 SIM adb 安装

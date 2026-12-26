@@ -135,6 +135,24 @@ final class ChildProcessRedirect {
                 }
             }
             Bootstrap.log("childProc: Runtime.exec hooks=" + execHooks);
+            // 子进程（app_process）没走 libc hook 时，靠 app_asserts 等逻辑路径软链兜底：
+            // 由 app 进程自己创建软链，SELinux 上下文/MCS 分类与 app 数据一致；
+            // 后台轮询同步（XHS 的 app_asserts 在启动后才解压出来）。
+            Thread sync = new Thread(() -> {
+                while (true) {
+                    try {
+                        Natives.nativeSyncUserSymlinks(pkg, dataRoot);
+                    } catch (Throwable ignored) {
+                    }
+                    try {
+                        Thread.sleep(200L);
+                    } catch (InterruptedException e) {
+                        return;
+                    }
+                }
+            }, "ratel-symlink-sync");
+            sync.setDaemon(true);
+            sync.start();
         } catch (Throwable t) {
             Bootstrap.log("childProc: install failed: " + t);
         }

@@ -52,4 +52,7 @@ final class Natives {
     static native boolean nativeRedirectSuspend();
 
     static native boolean nativeRedirectResume();
+
+    /** MULTI：把当前用户数据目录的顶层项映射为 /data/data/<pkg>/ 下的软链，供 app_process 子进程访问。 */
+    static native boolean nativeSyncUserSymlinks(String pkg, String dataRoot);
 }
