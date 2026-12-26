@@ -49,7 +49,9 @@
   双 ABI 32/64 位 libpmm、移除 loadLibrary0 反射等）；新版 debug APK 已装入真机并由 LSPosed
   加载成功（见上）。
 - **trace 项目调研**：新增 [docs/trace-integration.md](docs/trace-integration.md)（unidbg/
-  MikuTrace/GumTrace/jnitrace/stackplz 等对比与集成建议，首选 unidbg 作为可选离线模拟模块）。
+  MikuTrace/GumTrace/jnitrace/stackplz 等能力对比）；按用户确认，unidbg/ratel2/UniXposed
+  三个项目保持独立、不互相集成；本地 unidbg fork 为 `/Users/wangjie/IdeaProjects/printf172/unidbg`，
+  需在 209 服务器运行。
 - **回滚**：`fix-adb-install` 回退命令；Dobby 补丁/arm32 faccessat 跳过按文件回退。
 
 ## [2026-12-25] 修复签名代理误伤其它包；svc 守护改为 opt-in + 自停用；小米无 SIM adb 安装
