@@ -110,6 +110,11 @@ public class BuildCommand implements Callable<Integer> {
         boolean syscallGuard = Boolean.parseBoolean(layout.configString("syscallGuard", "false"));
         // 云端热发配置地址（空=关闭）
         String hotModuleUrl = layout.configString("hotModule.url", "");
+        // 内置 Java 方法 trace
+        boolean traceEnabled = Boolean.parseBoolean(layout.configString("trace.enabled", "false"));
+        String traceClasses = layout.configString("trace.classes", "");
+        String traceMethods = layout.configString("trace.methods", "");
+        boolean traceStack = Boolean.parseBoolean(layout.configString("trace.stack", "false"));
         boolean injected = false;
 
         // dev 插件包名（单模块模型，公共作用域：clinit 与 ACF 共用）
@@ -148,7 +153,8 @@ public class BuildCommand implements Callable<Integer> {
                     java.util.List<String> certs = extractOriginCerts(layout);
                     overrides.put("assets/ratel/ratel-config.json",
                             buildRuntimeConfigJson(certs, entryScheme, devPackage, nativeHook,
-                                    virtualEnvModel, hotModuleUrl, syscallGuard).getBytes());
+                                    virtualEnvModel, hotModuleUrl, syscallGuard,
+                                    traceEnabled, traceClasses, traceMethods, traceStack).getBytes());
                     injected = true;
                     System.out.println("入口注入: ACF 方案"
                             + (originAcf != null ? "（原 ACF: " + originAcf + " → 链式委托）" : "（无原 ACF）"));
@@ -197,7 +203,8 @@ public class BuildCommand implements Callable<Integer> {
 
                     java.util.List<String> certs = extractOriginCerts(layout);
                     String configJson = buildRuntimeConfigJson(certs, entryScheme, devPackage, nativeHook,
-                            virtualEnvModel, hotModuleUrl, syscallGuard);
+                            virtualEnvModel, hotModuleUrl, syscallGuard,
+                            traceEnabled, traceClasses, traceMethods, traceStack);
                     overrides.put("assets/ratel/ratel-config.json",
                             configJson.getBytes(java.nio.charset.StandardCharsets.UTF_8));
 
@@ -349,7 +356,9 @@ public class BuildCommand implements Callable<Integer> {
     private static String buildRuntimeConfigJson(java.util.List<String> certs, String scheme,
                                                  String devPackage, boolean nativeHook,
                                                  String virtualEnvModel, String hotModuleUrl,
-                                                 boolean syscallGuard) {
+                                                 boolean syscallGuard, boolean traceEnabled,
+                                                 String traceClasses, String traceMethods,
+                                                 boolean traceStack) {
         if (certs.isEmpty()) {
             // 未签名 origin：无证书可代理，runtime 跳过签名还原
             System.out.println("[entry] 无原始证书，签名代理不启用");
@@ -359,6 +368,10 @@ public class BuildCommand implements Callable<Integer> {
         sb.append("  \"nativeHook\": ").append(nativeHook).append(",\n");
         sb.append("  \"virtualEnvModel\": \"").append(virtualEnvModel).append("\",\n");
         sb.append("  \"syscallGuard\": ").append(syscallGuard).append(",\n");
+        sb.append("  \"traceEnabled\": ").append(traceEnabled).append(",\n");
+        sb.append("  \"traceClasses\": \"").append(jsonEscape(traceClasses)).append("\",\n");
+        sb.append("  \"traceMethods\": \"").append(jsonEscape(traceMethods)).append("\",\n");
+        sb.append("  \"traceStack\": ").append(traceStack).append(",\n");
         sb.append("  \"hotModuleUrl\": \"").append(hotModuleUrl == null ? "" : hotModuleUrl).append("\",\n");
         if (devPackage != null) {
             sb.append("  \"devPackage\": \"").append(devPackage).append("\",\n");
@@ -370,6 +383,11 @@ public class BuildCommand implements Callable<Integer> {
         }
         sb.append("\n  ]\n}\n");
         return sb.toString();
+    }
+
+    private static String jsonEscape(String s) {
+        if (s == null) return "";
+        return s.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 
     /** ACF 方案 manifest 改写：appComponentFactory → RatelAppComponentFactory。 */

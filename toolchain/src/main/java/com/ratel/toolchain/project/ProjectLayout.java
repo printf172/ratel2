@@ -204,6 +204,14 @@ public class ProjectLayout {
         Map<String, Object> hotModule = new LinkedHashMap<>();
         hotModule.put("url", "");
         config.put("hotModule", hotModule);
+
+        // 内置 Java 方法 trace（logcat tag RatelTrace）
+        Map<String, Object> trace = new LinkedHashMap<>();
+        trace.put("enabled", false);
+        trace.put("classes", "");
+        trace.put("methods", "");
+        trace.put("stack", false);
+        config.put("trace", trace);
         return config;
     }
 }

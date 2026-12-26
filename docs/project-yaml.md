@@ -110,6 +110,23 @@ MULTI 的运行时可切换用户见模块 API `com.ratel.plugin.VirtualEnv`
 - 建议：风控 SDK 用裸 svc 且 app 自带的崩溃/安全模式不是 SIGTRAP 信号体系时打开；
   抖音/带 npth/safemode 类 SDK 的 app 保持关闭。
 
+### trace
+
+构建期在 `ratel-config.json` 写入 `traceEnabled/traceClasses/traceMethods/traceStack`；运行时
+在 LSPlant 就绪后由 `TraceRuntime` 用现有 hook 能力给指定类的声明方法安装 before/after 回调，
+输出到 logcat tag `RatelTrace`（参数、返回值或异常，可选调用栈）。类按需延迟解析（最多等 120 秒，
+每 500ms 重试），适合类在应用启动后才加载的场景；`byte[]` 参数最多打印前 32 字节 hex。
+这是 Java 方法级 trace；native 指令级分析仍用独立工具（unidbg / Frida Stalker 等），不集成进运行时。
+例：
+
+```yaml
+trace:
+  enabled: true
+  classes: com.example.app.SignUtils,com.example.app.CryptoHelper
+  methods: sign,encrypt           # 空 = 所有方法（可能很多，慎用）
+  stack: false
+```
+
 ### hotModule.url
 
 云端热发（1.x `HotModuleManager` 等价）：运行时在主进程启动时异步 GET 该地址，

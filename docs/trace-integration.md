@@ -1,8 +1,8 @@
 # 算法分析用 trace 项目调研（2026-12-26）
 
-结论前提（用户确认）：**unidbg、ratel2、UniXposed 三个项目保持独立，不做互相集成**；
-分析算法时按需直接使用工具即可。本文件只做能力对比/选型参考，不包含把任何项目嵌进 ratel2
-的计划。
+结论前提：**unidbg、ratel2、UniXposed 仍按独立项目使用**；ratel2 自己内置了 Java 方法级
+trace（`project.yaml` 的 `trace.*` → `TraceRuntime`，logcat `RatelTrace`，见
+[project-yaml.md](project-yaml.md)），不依赖也不集成 unidbg/Frida；外部工具继续按需独立使用。
 
 当前本地 unidbg：`/Users/wangjie/IdeaProjects/printf172/unidbg`（fork `printf172/unidbg`，
 HEAD `74789253`）。这台 Mac 跑不了 unidbg，需要时放到 209 服务器上跑；目前没有必须运行
@@ -23,7 +23,7 @@ unidbg 的任务。
 | [ZenTracer](https://github.com/hluwa/ZenTracer) ★476 | Python / 无许可 | 2019 已归档 | Frida Java 方法 trace GUI | 已废弃，不推荐 |
 | [Jarida](https://github.com/BitTheByte/Jarida) ★132 | Java | 活跃 | Jadx + Frida 的 Java 方法 trace/改返回值 GUI | Java 层思路可参考；非 native 算法 |
 
-## 使用建议（不集成）
+## 使用建议（ratel2 已内置 Java 方法 trace；外部工具仍独立）
 
 1. **离线 native 算法分析**：直接用本地 unidbg（`/Users/wangjie/IdeaProjects/printf172/unidbg`），
    需要时到 209 服务器上跑；`traceCode/traceRead/traceWrite/traceKtr` 与 MCP 都是它自身能力，
@@ -33,8 +33,9 @@ unidbg 的任务。
    产物。
 3. **JNI 层**：jnitrace（MIT，Frida）；**系统调用/so uprobe**：stackplz（Apache-2.0，需 root、
    内核 5.10+、仅 ARM64）。
-4. **Java 层**：UniXposed 已能通过 LSPosed 加载；Java trace 可在 UniXposed 或 ratel 的模块里
-   按需自行实现（这是各自项目功能，不是引入第三方项目）。
+4. **Java 层**：ratel2 已内置配置驱动的 Java 方法 trace（`project.yaml` `trace.enabled/
+   classes/methods/stack`，输出 logcat `RatelTrace`）；UniXposed 也可按需自行扩展 Java trace。
+   这两者是各自项目功能，不引入第三方项目。
 
 ## 对当前设备的适配
 

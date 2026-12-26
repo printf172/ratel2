@@ -403,9 +403,9 @@ snakeyaml、hiddenapibypass（AAR）。
 
 ## 已知问题 / 待办
 
-- **32 位（armeabi-v7a）**：运行时/注入/双 ABI libpmm 已构建；Dobby arm32 hook bionic
-  `faccessat` 后调 orig 会 SIGSEGV（独立 32 位程序可复现），已跳过 arm32 `faccessat` hook
-  （`access` 仍 hook）；32 位直调 faccessat 的路径重定向缺失。32 位快手 MULTI 真机已通过。
+- **32 位（armeabi-v7a）**：运行时/注入/双 ABI libpmm 已构建；Dobby arm32 重定位问题已定位并
+  修复——Thumb 条件分支重定位把基址写成 0xe000（无条件 b），应为 0xd000；已恢复 arm32
+  `faccessat` hook 并重新编译四应用包，真机复测待设备重连后进行（见 CHANGELOG）。
 - **快手 KWSecurity 调查（2026-12-26）**：原版 APK 在同机也初始化失败
   （`native errno[70117] ... me[100111]`），ratel 重打包版为 `me[100103] sync initialize
   report:[1]`，因此不是重打包引入的回归，更像 root/Android14/旧版本环境问题；后台

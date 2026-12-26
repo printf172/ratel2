@@ -146,6 +146,12 @@ public final class Bootstrap {
             // 桥静态注入（无反射）：api 能力自此可用
             com.ratel.api.h.a = new HookProviderImpl();
             ModuleLoader.load(apkPath, pkg, processName());
+            // 构建期配置的内置方法 trace（trace.enabled/classes/methods）：LSPlant 就绪后延迟解析宿主类
+            try {
+                TraceRuntime.init(cfg);
+            } catch (Throwable t) {
+                log("trace init failed: " + t);
+            }
         }
     }
 

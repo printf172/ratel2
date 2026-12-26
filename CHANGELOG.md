@@ -78,6 +78,20 @@
   - 小红书：找到 `com.xingin.tiny.internal.t` 并 hook `a(int,Object[])`，日志已打印 URL/
     请求头/byte[]/x-mini-gid/x-mini-s1 等返回值；原版小红书 9.16.0。
   - 误加到 TrustMeAlready 的微信/抖音作用域已恢复（该模块保持原 XHS 作用域）。
+- **trace 集成（ratel2 内置，未引入外部项目）**：新增 `TraceRuntime.java`，`project.yaml`
+  新增 `trace.enabled/classes/methods/stack`，构建期写入 `ratel-config.json`，运行时在 LSPlant
+  就绪后延迟解析宿主类并用 hook 安装 before/after 回调，logcat tag `RatelTrace` 打印参数
+  （byte[] 前 32 字节 hex）/返回值/异常/可选调用栈；类不存在最多重试 120s，带递归保护。
+  已编译进 runtime（dex 95764→100228B），e2e-venv 工程配置后构建成功且 APK 内配置字段正确；
+  **因真机在测试前离线，设备端日志验证尚未完成**。unidbg/MikuTrace 等外部工具保持独立。
+- **Dobby arm32 根因修复**：`InstructionRelocationARM.cc` 的 Thumb1 条件分支重定位基址写成
+  0xe000（无条件 b），正确基址是 0xd000，导致 `faccessat` 这类短函数重定位后执行流错乱
+  SIGSEGV。已修复并移除 arm32 跳过 faccessat 的临时规避（恢复直调重定向）；重建 runtime/
+  toolchain 与四个应用包。独立 32 位测试与快手 MULTI 复测**待在线上真机执行**。
+- **待真机（设备离线前未做）**：用当前 runtime 重打包的四应用（微信 8.0.81 / 抖音 41.7.0 /
+  小红书 9.60.0 / 快手 14.11.30）已重建，原版微信/抖音/小红书尚未卸载安装测试（用户已同意
+  直接卸载、数据可丢）；小红书 hiddenapibypass 类冲突、抖音 svcGuard=false、e2e trace 日志
+  验证待完成。
 - **回滚**：`fix-adb-install` 回退命令；Dobby 补丁/arm32 faccessat 跳过按文件回退。
 
 ## [2026-12-25] 修复签名代理误伤其它包；svc 守护改为 opt-in + 自停用；小米无 SIM adb 安装
