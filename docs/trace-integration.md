@@ -10,7 +10,7 @@
 | [unidbg](https://github.com/zhkl0228/unidbg) ★5.4k | Java / Apache-2.0 | 非常活跃（2026-12 仍在更新） | 模拟 Android native `.so`；`traceCode` 指令 trace、`traceRead/traceWrite` 内存 trace、`traceKtr`；支持 MCP/AI 调试、agent skill；ARM32/ARM64 | **首选集成**：唯一库形态 + 许可清晰 + Java 可直接嵌入/独立 module；适合离线还原签名/加密算法 |
 | [Frida](https://github.com/frida/frida) ★23k | Meson / 自定义许可 | 非常活跃 | 动态注入、`frida-trace`、Java/native hook、Stalker | 外部工具，不嵌入；检测面大 |
 | [MikuTrace](https://github.com/ltlly/MikuTrace) ★46 | Rust / NOASSERTION | 活跃（2026-12） | Frida 17.x Stalker ARM64 指令级采集 + WebUI + AI 友好 query | 真机动态 trace 最贴合现在的 AI 工作流；许可需先和作者确认，先作为外部伴随工具 |
-| [GumTrace](https://github.com/lidongyooo/GumTrace) ★493 | C / 无许可 | 活跃 | Frida Gum Stalker ARM64 指令级 trace，支持 Android/iOS | 功能强但**无许可证，不能内嵌分发**；可参考/外置，44 位/32 位不支持 |
+| [GumTrace](https://github.com/lidongyooo/GumTrace) ★493 | C / 无许可 | 活跃 | Frida Gum Stalker ARM64 指令级 trace，支持 Android/iOS | 功能强但**无许可证，不能内嵌分发**；可参考/外置，32 位不支持 |
 | [stalker_trace_so](https://github.com/oacia/stalker_trace_so) ★346 | Python / MIT | 2025 | IDA 插件，解决 frida-trace 无法在 so 加载时 trace，生成 Frida 脚本 | MIT 可借鉴脚本；插件形态不适合直接嵌入 ratel |
 | [CYRUS-STUDIO/frida_stalker](https://github.com/CYRUS-STUDIO/frida_stalker) ★109 | JS / 无许可 | 2025 | Stalker 反 OLLVM：函数调用/参数/调用栈/指令寄存器 trace | 学习参考；无许可不内嵌 |
 | [jnitrace](https://github.com/chame1eon/jnitrace) ★1.8k | TS / MIT | 2023 | Frida 的 JNI API 调用 trace | JNI 层（非指令级），MIT；可选外部工具 |
