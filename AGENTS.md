@@ -405,7 +405,8 @@ snakeyaml、hiddenapibypass（AAR）。
 
 - **32 位（armeabi-v7a）**：运行时/注入/双 ABI libpmm 已构建；Dobby arm32 hook bionic
   `faccessat` 后调 orig 会 SIGSEGV（独立 32 位程序可复现），已跳过 arm32 `faccessat` hook
-  （`access` 仍 hook）；32 位直调 faccessat 的路径重定向缺失。32 位 MULTI 待真机回归。
+  （`access` 仍 hook）；32 位直调 faccessat 的路径重定向缺失。32 位快手 MULTI 真机已通过；
+  快手 KWSecurity 初始化警告/偶发后台 NPE 待处理。
 - **Android 17（API 37）预览模拟器**：安装 libc 文件 hook 后 Java `File.delete()` 删目录在
   libc `rmdir` 处 SIGILL（ILL_ILLOPC），影响 `resetEnv`/`START_UP`/`INSTALL` 的目录清理；
   疑似 Dobby 与 Android 17 PAC/BTI 桩函数不兼容，待查。API 33 模拟器与 API 31 真机正常。

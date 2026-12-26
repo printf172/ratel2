@@ -149,7 +149,8 @@ hiddenapibypass / 现有 native 文件重定向 / 模块加载）上重写这些
       ABI，libart ELF 解析改 `ElfW`，toolchain 注入 v7a runtime 与模块 so。实测 32 位快手
       DISABLE 模式可启动；MULTI 模式踩到 Dobby arm32 重定位 bug（hook bionic `faccessat` 后
       调 orig 崩），已让 DobbyHook 在重定位失败时返回失败，并在 arm32 暂不 hook `faccessat`
-      （`access`/`openat` 仍 hook），32 位直调 faccessat 路径重定向暂缺，需真机复测。
+      （`access`/`openat` 仍 hook），32 位直调 faccessat 路径重定向暂缺。真机 32 位快手
+      MULTI 已复测通过（含用户切换），安全 SDK 的 KWSecurity 初始化警告仍待处理。
   - 待补：无（P2 所列项已覆盖）。
 - [x] **P4 云端热发**：`project.yaml` `hotModule.url` → `ratel-config.json` hotModuleUrl；主进程
   异步拉取配置（沿用 1.x `{"status":0,"data":[{"fileHash","ossUrl","enable"}]}`），下载 +

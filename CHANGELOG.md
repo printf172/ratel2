@@ -17,7 +17,8 @@
   单参数+base64 传给远端 shell、需同时处理 `security_adb_install_enable` 与
   `permcenter_install_intercept_enabled`；prefs 在 CE 锁定期间读不到，需设备解锁后执行。
 - **Android 14 真机 e2e**：`e2e`（bootstrap/lsplant/module/crcBypass/资源重建等）全过；
-  e2eVenv（含签名代理新断言、svc guard opt-in）本轮尚未跑。
+  `e2eVenv` 全链通过（签名代理新断言、跨用户设备指纹、apk mtime/安装时间、native syscall 重定向、
+  内联 svc 重定向、一键新机等全部 PASS）。
 - **32 位（armeabi-v7a）实测**：
   - 通过 `ratelBuild` 产物含 v7a `libratel.so`/`libnativemodule.so`；真机快手 14.11.30
     (32 位) DISABLE 模式可正常启动到 HomeActivity，LSPlant/模块 hook/签名代理/onResume 正常；
@@ -25,11 +26,30 @@
     **Dobby 在 arm32 上 hook bionic `faccessat` 后调用 orig 会崩溃**（`access`/`openat`
     hook 正常）；已做两处处理：DobbyHook 重定位失败时不再假装成功（ratel patch），
     以及 arm32 暂不 hook `faccessat`（保留 `access`；`libc access` 内部调用未 hook 的
-    faccessat 可工作）。32 位 MULTI 结果待重连真机复测；32 位直调 faccessat 的路径重定向
-    暂缺失。
+    faccessat 可工作）。
+  - **32 位 MULTI 真机复测通过**：快手 14.11.30 重打包版 MULTI 正常到 HomeActivity，
+    envMock 安装成功，无崩溃；`multiUserStatus`/`addUser`/`switchEnv` 正常，default_0/user_1
+    的 OAID 派生 serial 不同（J3qpDUeyBpFL vs r0W1WojlmAbf）；切换用户后重启进程能进入 user_1。
+  - 已知问题：快手安全 SDK 持续打 `KSException: KWSecurity ... dont Init` / `apkmd5[...]`
+    警告，偶发 `com.kwai.framework.security` 后台线程 NPE；说明其风控 SDK 未初始化/检测到
+    重打包或 root，后续需要风控/反检测专项。32 位直调 `faccessat` 的路径重定向仍缺失。
+- **UniXposed 真机验证**：新版 debug APK 装入真机；LSPosed 管理器（org.lsposed.manager）
+  通过 root `pm install -r` 安装（MIUI 会对 adb install 报 USER_RESTRICTED；先跑
+  `ratel fix-adb-install` 可解，必要时每次安装前重跑）。LSPosed 中启用模块 "milk" 并勾选
+  Quark 作用域后，Quark 日志出现 `DOUYIN-HOOK: start hook: com.quark.browser`、
+  `Application onCreate called`、`Saved classLoader to model`，说明新版模块可由 LSPosed 正常加载。
+- **设备屏幕与连接**：已设置 `screen_off_timeout=2147483647`、
+  `stay_on_while_plugged_in=15`、`mStayOn=true` 防黑屏；出现问题期间设备反复掉线并反复弹
+  「允许 USB 调试吗？」，已把主机 adb 公钥加入 `/data/misc/adb/adb_keys` 并点允许。
+- **快手兼容提示**：本机快手包 targetSdkVersion=30（原版也是），HyperOS/Android 14 对其弹
+  「此应用与最新版安卓不兼容」；adb 启动仍能进 HomeActivity。要彻底消除需升 targetSdk 或换
+  新版本，非 ratel 重打包独有。
 - **UniXposed**（另一个仓库）：完成现代化并构建出 debug/release APK（Sekiro 坐标迁移、
   fastjson→Gson、androidx.multidex、AGP/Gradle/JDK17/compileSdk35/targetSdk35/NDK28/CMake3.22、
-  双 ABI 32/64 位 libpmm、移除 loadLibrary0 反射等）；设备端 LSPosed 验证待真机重连。
+  双 ABI 32/64 位 libpmm、移除 loadLibrary0 反射等）；新版 debug APK 已装入真机并由 LSPosed
+  加载成功（见上）。
+- **trace 项目调研**：新增 [docs/trace-integration.md](docs/trace-integration.md)（unidbg/
+  MikuTrace/GumTrace/jnitrace/stackplz 等对比与集成建议，首选 unidbg 作为可选离线模拟模块）。
 - **回滚**：`fix-adb-install` 回退命令；Dobby 补丁/arm32 faccessat 跳过按文件回退。
 
 ## [2026-12-25] 修复签名代理误伤其它包；svc 守护改为 opt-in + 自停用；小米无 SIM adb 安装
