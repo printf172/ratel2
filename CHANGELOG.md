@@ -110,6 +110,21 @@
     原版已卸载、现为 ratel 重打包包，可能被 LSPosed 同时注入，验证前应移除这几个作用域。
 - **设备反复离线**：16:05 后 Redmi 多次从 USB/adb 消失（ioreg 只剩 SanDisk），真机测试只能
   趁在线窗口执行；脚本 `scripts/verify-device-2026-12-26.sh` 仍可作为回归入口。
+- **真机补充（设备重连后）**：
+  - 用最新 runtime 重装微信/抖音/快手并启动验证：微信到 WelcomeActivity（user_1，serial
+    6xeCFkvaccKl）、抖音到 SplashActivity（user_1，XBzjnqMkSjz2）、快手 32 位 MULTI 到
+    HomeActivity；均无启动崩溃。
+  - UniXposed 在 LSPosed 的 `milk` 作用域已移除 com.tencent.mm / com.ss.android.ugc.aweme /
+    com.xingin.xhs（原版已卸载，避免同时注入 ratel 包）；当前作用域仅剩自身与 quark。
+  - 小红书 ratel 9.60：主进程可到 IndexActivityV2；但辅助进程
+    `/system/bin/app_process32 com.xingin.tiny.daemon.e` 反复
+    `ClassNotFoundException: com.xingin.tiny.daemon.e` / abort（原版 9.60 同环境 12s 内未见）。
+    另外旧测试数据下曾出现 libart `Class::SetStatus` SIGILL，清数据重装后消失（疑似旧数据/状态）。
+    这两项待后续定位，不影响主界面启动。
+  - 微信切换用户瞬间旧进程偶发 `[GT]ColdPool#11` SIGSEGV（未稳定复现）。
+- **小米兼容弹窗**：旧 targetSdk 应用（如快手 14.x targetSdk30）每次重启会弹系统
+  「此应用与最新版 Android 不兼容」，需手动点确定才能进；这不是 ratel 崩溃。已把自动点掉
+  逻辑加进 `scripts/verify-device-2026-12-26.sh`（`dismiss_compat`），自动化不要再把它误判卡死。
 - **回滚**：`fix-adb-install` 回退命令；Dobby 补丁/arm32 faccessat 跳过按文件回退。
 
 ## [2026-12-25] 修复签名代理误伤其它包；svc 守护改为 opt-in + 自停用；小米无 SIM adb 安装
