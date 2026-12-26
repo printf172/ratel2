@@ -114,6 +114,7 @@ public class BuildCommand implements Callable<Integer> {
         boolean traceEnabled = Boolean.parseBoolean(layout.configString("trace.enabled", "false"));
         String traceClasses = layout.configString("trace.classes", "");
         String traceMethods = layout.configString("trace.methods", "");
+        String traceNative = layout.configString("trace.native", "");
         boolean traceStack = Boolean.parseBoolean(layout.configString("trace.stack", "false"));
         boolean injected = false;
 
@@ -154,7 +155,7 @@ public class BuildCommand implements Callable<Integer> {
                     overrides.put("assets/ratel/ratel-config.json",
                             buildRuntimeConfigJson(certs, entryScheme, devPackage, nativeHook,
                                     virtualEnvModel, hotModuleUrl, syscallGuard,
-                                    traceEnabled, traceClasses, traceMethods, traceStack).getBytes());
+                                    traceEnabled, traceClasses, traceMethods, traceStack, traceNative).getBytes());
                     injected = true;
                     System.out.println("入口注入: ACF 方案"
                             + (originAcf != null ? "（原 ACF: " + originAcf + " → 链式委托）" : "（无原 ACF）"));
@@ -204,7 +205,7 @@ public class BuildCommand implements Callable<Integer> {
                     java.util.List<String> certs = extractOriginCerts(layout);
                     String configJson = buildRuntimeConfigJson(certs, entryScheme, devPackage, nativeHook,
                             virtualEnvModel, hotModuleUrl, syscallGuard,
-                            traceEnabled, traceClasses, traceMethods, traceStack);
+                            traceEnabled, traceClasses, traceMethods, traceStack, traceNative);
                     overrides.put("assets/ratel/ratel-config.json",
                             configJson.getBytes(java.nio.charset.StandardCharsets.UTF_8));
 
@@ -358,7 +359,7 @@ public class BuildCommand implements Callable<Integer> {
                                                  String virtualEnvModel, String hotModuleUrl,
                                                  boolean syscallGuard, boolean traceEnabled,
                                                  String traceClasses, String traceMethods,
-                                                 boolean traceStack) {
+                                                 boolean traceStack, String traceNative) {
         if (certs.isEmpty()) {
             // 未签名 origin：无证书可代理，runtime 跳过签名还原
             System.out.println("[entry] 无原始证书，签名代理不启用");
@@ -372,6 +373,7 @@ public class BuildCommand implements Callable<Integer> {
         sb.append("  \"traceClasses\": \"").append(jsonEscape(traceClasses)).append("\",\n");
         sb.append("  \"traceMethods\": \"").append(jsonEscape(traceMethods)).append("\",\n");
         sb.append("  \"traceStack\": ").append(traceStack).append(",\n");
+        sb.append("  \"traceNative\": \"").append(jsonEscape(traceNative)).append("\",\n");
         sb.append("  \"hotModuleUrl\": \"").append(hotModuleUrl == null ? "" : hotModuleUrl).append("\",\n");
         if (devPackage != null) {
             sb.append("  \"devPackage\": \"").append(devPackage).append("\",\n");

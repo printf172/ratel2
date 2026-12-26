@@ -210,6 +210,7 @@ public class ProjectLayout {
         trace.put("enabled", false);
         trace.put("classes", "");
         trace.put("methods", "");
+        trace.put("native", "");
         trace.put("stack", false);
         config.put("trace", trace);
         return config;

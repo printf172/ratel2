@@ -1,8 +1,9 @@
 # 算法分析用 trace 项目调研（2026-12-26）
 
 结论前提：**unidbg、ratel2、UniXposed 仍按独立项目使用**；ratel2 自己内置了 Java 方法级
-trace（`project.yaml` 的 `trace.*` → `TraceRuntime`，logcat `RatelTrace`，见
-[project-yaml.md](project-yaml.md)），不依赖也不集成 unidbg/Frida；外部工具继续按需独立使用。
+trace（`project.yaml` 的 `trace.*` → `TraceRuntime`，logcat `RatelTrace`）和 native 函数级
+trace（`trace.native` 的 `lib!symbol` → `RatelNativeTrace`，Dobby inline hook），见
+[project-yaml.md](project-yaml.md)；不依赖也不集成 unidbg/Frida；逐指令级 trace 仍用外部工具。
 
 当前本地 unidbg：`/Users/wangjie/IdeaProjects/printf172/unidbg`（fork `printf172/unidbg`，
 HEAD `74789253`）。这台 Mac 跑不了 unidbg，需要时放到 209 服务器上跑；目前没有必须运行

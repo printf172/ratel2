@@ -6,6 +6,7 @@
 
 #include <dlfcn.h>
 #include <dirent.h>
+#include <atomic>
 #include <fcntl.h>
 #include <link.h>
 #include <stdarg.h>
@@ -913,6 +914,84 @@ static bool ratel_sync_user_symlinks(const char *pkg, const char *dataRoot) {
     return true;
 }
 
+// ---- native 函数级 trace（最多 8 个符号；整数参数/返回值，arm32 4 个参数、其它 8 个） ----
+#if defined(__arm__) && !defined(__aarch64__)
+#define RATEL_TRACE_ARGS 4
+#else
+#define RATEL_TRACE_ARGS 8
+#endif
+typedef uintptr_t (*ratel_trace_fn_t)(
+        uintptr_t, uintptr_t, uintptr_t, uintptr_t
+#if RATEL_TRACE_ARGS > 4
+        , uintptr_t, uintptr_t, uintptr_t, uintptr_t
+#endif
+);
+static ratel_trace_fn_t g_trace_orig[8] = {};
+static const char *g_trace_names[8] = {};
+static thread_local bool t_in_native_trace = false;
+static std::atomic<int> g_trace_next{0};
+
+#define RATEL_TRACE_WRAPPER(N) \
+static uintptr_t ratel_trace_wrapper_##N(uintptr_t a0, uintptr_t a1, uintptr_t a2, uintptr_t a3 \
+    RATEL_TRACE_EXTRA_ARGS_DECL) { \
+    if (t_in_native_trace || g_trace_orig[N] == nullptr) { \
+        return g_trace_orig[N](a0, a1, a2, a3 RATEL_TRACE_EXTRA_ARGS); \
+    } \
+    t_in_native_trace = true; \
+    __android_log_print(ANDROID_LOG_INFO, "RatelNativeTrace", \
+            "-> [%d] %s args=%lx,%lx,%lx,%lx" RATEL_TRACE_FMT_EXTRA, \
+            N, g_trace_names[N] ? g_trace_names[N] : "?", \
+            (unsigned long) a0, (unsigned long) a1, (unsigned long) a2, (unsigned long) a3 \
+            RATEL_TRACE_LOG_EXTRA); \
+    uintptr_t ret = g_trace_orig[N](a0, a1, a2, a3 RATEL_TRACE_EXTRA_ARGS); \
+    __android_log_print(ANDROID_LOG_INFO, "RatelNativeTrace", "<- [%d] %s ret=%lx", \
+            N, g_trace_names[N] ? g_trace_names[N] : "?", (unsigned long) ret); \
+    t_in_native_trace = false; \
+    return ret; \
+}
+#if RATEL_TRACE_ARGS > 4
+#define RATEL_TRACE_EXTRA_ARGS_DECL , uintptr_t a4, uintptr_t a5, uintptr_t a6, uintptr_t a7
+#define RATEL_TRACE_EXTRA_ARGS , a4, a5, a6, a7
+#define RATEL_TRACE_FMT_EXTRA ",%lx,%lx,%lx,%lx"
+#define RATEL_TRACE_LOG_EXTRA , (unsigned long) a4, (unsigned long) a5, (unsigned long) a6, (unsigned long) a7
+#else
+#define RATEL_TRACE_EXTRA_ARGS_DECL
+#define RATEL_TRACE_EXTRA_ARGS
+#define RATEL_TRACE_FMT_EXTRA
+#define RATEL_TRACE_LOG_EXTRA
+#endif
+RATEL_TRACE_WRAPPER(0)
+RATEL_TRACE_WRAPPER(1)
+RATEL_TRACE_WRAPPER(2)
+RATEL_TRACE_WRAPPER(3)
+RATEL_TRACE_WRAPPER(4)
+RATEL_TRACE_WRAPPER(5)
+RATEL_TRACE_WRAPPER(6)
+RATEL_TRACE_WRAPPER(7)
+
+static int ratel_add_native_trace(const char *lib, const char *symbol) {
+    if (symbol == nullptr || symbol[0] == 0) return -1;
+    int slot = g_trace_next.fetch_add(1);
+    if (slot < 0 || slot >= 8) return -1;
+    void *addr = ratel_resolve(lib, symbol);
+    if (addr == nullptr) return -1;
+    dobby_dummy_func_t wrappers[8] = {
+        (dobby_dummy_func_t) &ratel_trace_wrapper_0, (dobby_dummy_func_t) &ratel_trace_wrapper_1,
+        (dobby_dummy_func_t) &ratel_trace_wrapper_2, (dobby_dummy_func_t) &ratel_trace_wrapper_3,
+        (dobby_dummy_func_t) &ratel_trace_wrapper_4, (dobby_dummy_func_t) &ratel_trace_wrapper_5,
+        (dobby_dummy_func_t) &ratel_trace_wrapper_6, (dobby_dummy_func_t) &ratel_trace_wrapper_7,
+    };
+    dobby_dummy_func_t orig = nullptr;
+    if (DobbyHook(addr, wrappers[slot], &orig) != 0) {
+        return -1;
+    }
+    g_trace_orig[slot] = (ratel_trace_fn_t) orig;
+    std::string name = std::string(lib ? lib : "?") + "!" + symbol;
+    char *dup = strdup(name.c_str());
+    g_trace_names[slot] = dup;
+    return slot;
+}
+
 static bool g_fs_hooks_installed = false;
 
 /** 惰性安装 libc 文件 API hook（重定向规则第一次注册时）。 */
@@ -1103,6 +1182,16 @@ impl_nativeRedirectSuspend(JNIEnv *, jclass) {
 extern "C" JNIEXPORT jboolean JNICALL
 impl_nativeRedirectResume(JNIEnv *, jclass) {
     return ratel_redirect_resume() == 0 ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jint JNICALL
+impl_nativeAddNativeTrace(JNIEnv *env, jclass, jstring libJ, jstring symJ) {
+    const char *lib = libJ ? env->GetStringUTFChars(libJ, nullptr) : nullptr;
+    const char *sym = env->GetStringUTFChars(symJ, nullptr);
+    int slot = ratel_add_native_trace(lib, sym);
+    if (lib) env->ReleaseStringUTFChars(libJ, lib);
+    env->ReleaseStringUTFChars(symJ, sym);
+    return slot;
 }
 
 extern "C" JNIEXPORT jboolean JNICALL

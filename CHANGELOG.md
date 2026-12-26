@@ -158,6 +158,54 @@
     原版与 ratel 版目前都未登录，未做登录态下推荐接口对照，结论待定。
   - 当前设备上装的是 ratel 9.60（最新 symlink 修复版）；TrustMeAlready 对 XHS 的 LSPosed
     作用域已移除。
+- **快手 crcBypass（未彻底解决，更正）**：ratel 快手安全 SDK 原先读到重打包后的
+  apkmd5（`22d302...`），KWSecurity 初始化失败后后台线程 `sja.a.b` NPE 反复杀进程。
+  开 `crcBypass: true` 后 apkmd5 变回原版 `b4f7cc...`，NPE 消失；**但随后发现仍不可靠**：
+  MULTI/纯 DISABLE 下都可能停在快手启动页 logo，偶尔清数据后首次能进首页（用户曾看到视频），
+  重启后又卡启动页；日志仍有 KWSecurity `dont Init`（errno 70014/me100103）与大量
+  `PluginDownloadException ... kCreateFileCheckFileSizeFail /data/user/0/.../app_DvaPlugin`。
+  原版快手同机可正常进首页播放视频。当前临时把快手工程改为
+  `crcBypass: true` + `virtualEnvModel: DISABLE`（未修好，只是试验配置），
+  后续需查启动页卡住的插件/安全初始化问题。XHS 也试过 crcBypass（354M）不能解决
+  daemon SIGSEGV，已恢复 false。
+- **快手卡启动页的新发现（待修）**：抓 `kill -3` Java 线程栈，主线程在 Looper 空闲，但
+  多个 `rtf-api-2-x` 网络线程全部阻塞在 `com.kuaishou.security.xgs.logic.base.c.b` 的锁上：
+  线程 122 持有该锁并阻塞在 `c.g()` 的 `ConditionVariable.block()`，其它线程等 `c.b()` 锁
+  → 网络请求永远不完成 → 启动页不撤（HomeActivity 在底下但被覆盖）。KWSecurity 仍
+  `dont Init`（errno 70014/me100103），怀疑 xgs 初始化失败后 ConditionVariable 永远不 open。
+  尝试 xgs 模块 hook `c.g` 跳过等待（before 设置 false），但新进程未打印 hook 触发日志，
+  且进程随后退出，尚未验证成功。当前仍不解决。
+- **trace 集成补全（native 函数级，真机验证）**：`project.yaml` 新增 `trace.native`（逗号分隔
+  `lib!symbol`，最多 8 个），`TraceRuntime` 经 `Natives.nativeAddNativeTrace` 调
+  `ratel_native.cpp` 的 Dobby inline hook；logcat `RatelNativeTrace` 打印寄存器参数/返回值
+  （arm32 4 参、arm64/x86_64 8 参；整数/指针，不解析浮点/结构体）。真机 e2e：
+  `trace: native libc.so!getpid slot=0`，实际打印 `-> [0] libc.so!getpid args=...` /
+  `<- ... ret=869`。注意：hook 高频 libc（试过 clock_gettime）会让 Bootstrap 卡住，已改测
+  getpid 验证；文档已标注优先 hook app 自己的 so。Java 方法 trace 仍保留；**逐指令级** trace
+  仍用独立 unidbg/Frida Stalker。代码/文档已提交。
+- **快手 xgs 死锁绕过（待真机验证）**：在快手测试模块新增 hook `android.os.ConditionVariable.block`：
+  若当前调用栈含 `com.kuaishou.security.xgs.logic.base.c`，直接 `setResult(null)` 跳过等待，试图
+  解除网络线程锁死、让启动页撤掉。已重新构建快手包（`/tmp/ratel_tests/ks/out/...apk`），
+  但设备在安装前掉线，**尚未验证**。另外之前的 `c.g` hook 在真机日志中未见触发，原因待查。
+- **快手 xgs 死锁 hook 未生效（2026-12-26 晚，待查）**：实际安装验证：模块里对
+  `com.kuaishou.security.xgs.logic.base.c.g`、`c.b`、`android.os.ConditionVariable.block`
+  三个 hook 均无触发日志（模块加载/Activity.onResume hook 正常），但线程栈仍显示 xgs
+  `c.b` 持锁 + `c.g -> ConditionVariable.block` 死锁；怀疑类被 Robust/子 ClassLoader 重复加载、
+  方法内联或 LSPlant 对该类 hook 失败。下一步：hook ClassLoader.loadClass 抓实际加载的 c 类再 hook，
+  或从 `c.b` 的 `xt.b` 参数/`KXGSResult` 入手。设备当前仍卡启动页。
+- **修复 module.apk/原生模块同大小不更新（关键）**：`Bootstrap.extractAsset` / `ModuleLoader.extractZipEntry`
+  原来只比较文件大小，重打包模块大小相同就复用 `/data/data/<pkg>/files/ratel/module.apk` 旧文件，
+  导致新加的 hook 永远不生效（快手 xgs hook 实测踩坑）。改为大小 + ZIP CRC32 校验，内容变了就重写。
+  已重编 runtime/toolchain。真机重装 ratel 快手后需删一次旧 module.apk 或依赖本修复自动刷新。
+- **快手 xgs 绕过新进展**：删除设备旧 module.apk 后，新模块 hook 生效；hook
+  `com.kuaishou.security.xgs.export.b.a` 返回伪造 `KXGSResult(INVOKE_OK, byte[0])` 可**去掉启动页卡死、
+  进入首页**，但首页提示“签名验证失败”，说明伪造空签名只能过启动、过不了服务端签名校验。已改回
+  去掉伪造 hook、保留 c.b/c.g/ConditionVariable 绕过的包（待真机重连验证实际 xgs 链路）。
+- **XHS app_asserts 硬链接方案（离线实现，待真机验证）**：`ratel_sync_symlinks_in_dir` 对
+  `app_asserts` 特殊处理：不再建软链，而由 app 进程创建**真实目录**并把用户数据目录里的文件
+  硬链接进去，使子进程看到的路径 `/data/user/0/com.xingin.xhs/app_asserts/fd2x...dex` 不发生
+  symlink 解析。假设 daemon `l.a` SIGSEGV 与其判断自身 dex/classpath 路径有关；已重编 runtime。
+  真机验证时需先 root 删除旧软链 `/data/data/com.xingin.xhs/app_asserts` 再启动让 watcher 重建。
 - **回滚**：`fix-adb-install` 回退命令；Dobby 补丁/arm32 faccessat 跳过按文件回退。
 
 ## [2026-12-25] 修复签名代理误伤其它包；svc 守护改为 opt-in + 自停用；小米无 SIM adb 安装

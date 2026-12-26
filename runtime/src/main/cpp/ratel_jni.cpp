@@ -28,6 +28,7 @@ extern "C" JNIEXPORT jboolean JNICALL impl_nativeModuleInit(JNIEnv *env, jclass,
 extern "C" JNIEXPORT jboolean JNICALL impl_nativeRedirectFile(JNIEnv *env, jclass, jstring origPath, jstring newPath);
 extern "C" JNIEXPORT jboolean JNICALL impl_nativeRedirectDir(JNIEnv *env, jclass, jstring fromDir, jstring toDir);
 extern "C" JNIEXPORT jboolean JNICALL impl_nativeSyncUserSymlinks(JNIEnv *env, jclass, jstring pkgJ, jstring dataRootJ);
+extern "C" JNIEXPORT jint JNICALL impl_nativeAddNativeTrace(JNIEnv *env, jclass, jstring libJ, jstring symJ);
 extern "C" JNIEXPORT jboolean JNICALL impl_nativeWhitelistDir(JNIEnv *env, jclass, jstring path);
 extern "C" JNIEXPORT jboolean JNICALL impl_nativeSetFakeProperty(JNIEnv *env, jclass, jstring name, jstring value);
 extern "C" JNIEXPORT jboolean JNICALL impl_nativeSetFakeMtime(JNIEnv *env, jclass, jstring path, jlong mtime);
@@ -396,6 +397,7 @@ Java_com_ratel_runtime_RatelJNI_registerNatives(JNIEnv *env, jclass, jstring cla
         {"nativeRedirectFile", "(Ljava/lang/String;Ljava/lang/String;)Z", (void *) impl_nativeRedirectFile},
         {"nativeRedirectDir", "(Ljava/lang/String;Ljava/lang/String;)Z", (void *) impl_nativeRedirectDir},
         {"nativeSyncUserSymlinks", "(Ljava/lang/String;Ljava/lang/String;)Z", (void *) impl_nativeSyncUserSymlinks},
+        {"nativeAddNativeTrace", "(Ljava/lang/String;Ljava/lang/String;)I", (void *) impl_nativeAddNativeTrace},
         {"nativeWhitelistDir", "(Ljava/lang/String;)Z", (void *) impl_nativeWhitelistDir},
         {"nativeSetFakeProperty", "(Ljava/lang/String;Ljava/lang/String;)Z", (void *) impl_nativeSetFakeProperty},
         {"nativeSetFakeMtime", "(Ljava/lang/String;J)Z", (void *) impl_nativeSetFakeMtime},

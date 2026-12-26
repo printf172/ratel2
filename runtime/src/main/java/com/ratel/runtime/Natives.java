@@ -55,4 +55,7 @@ final class Natives {
 
     /** MULTI：把当前用户数据目录的顶层项映射为 /data/data/<pkg>/ 下的软链，供 app_process 子进程访问。 */
     static native boolean nativeSyncUserSymlinks(String pkg, String dataRoot);
+
+    /** native 函数级 trace：hook lib!symbol，日志 tag RatelNativeTrace；返回 slot（-1 失败）。 */
+    static native int nativeAddNativeTrace(String lib, String symbol);
 }

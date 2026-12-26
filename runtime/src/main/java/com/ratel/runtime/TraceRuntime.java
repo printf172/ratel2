@@ -33,7 +33,26 @@ final class TraceRuntime {
         if (installed) {
             return;
         }
-        if (cfg == null || !cfg.getBoolean("traceEnabled", false)) {
+        if (cfg == null) {
+            return;
+        }
+        // native 函数级 trace 可与 Java trace 独立启用
+        String nativeSpec = cfg.getString("traceNative", "").trim();
+        if (!nativeSpec.isEmpty()) {
+            for (String item : nativeSpec.split("\\s*,\\s*")) {
+                if (item.isEmpty()) continue;
+                int bang = item.indexOf('!');
+                String lib = bang >= 0 ? item.substring(0, bang).trim() : null;
+                String sym = bang >= 0 ? item.substring(bang + 1).trim() : item.trim();
+                try {
+                    int slot = Natives.nativeAddNativeTrace(lib, sym);
+                    Bootstrap.log("trace: native " + item + " slot=" + slot);
+                } catch (Throwable t) {
+                    Bootstrap.log("trace: native " + item + " failed: " + t);
+                }
+            }
+        }
+        if (!cfg.getBoolean("traceEnabled", false)) {
             return;
         }
         final String classesText = cfg.getString("traceClasses", "").trim();

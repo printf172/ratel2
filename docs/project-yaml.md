@@ -116,7 +116,11 @@ MULTI 的运行时可切换用户见模块 API `com.ratel.plugin.VirtualEnv`
 在 LSPlant 就绪后由 `TraceRuntime` 用现有 hook 能力给指定类的声明方法安装 before/after 回调，
 输出到 logcat tag `RatelTrace`（参数、返回值或异常，可选调用栈）。类按需延迟解析（最多等 120 秒，
 每 500ms 重试），适合类在应用启动后才加载的场景；`byte[]` 参数最多打印前 32 字节 hex。
-这是 Java 方法级 trace；native 指令级分析仍用独立工具（unidbg / Frida Stalker 等），不集成进运行时。
+此外 `trace.native` 可对 **native 函数级** 做内存 hook：Dobby hook 指定 `lib!symbol`（lib 如
+`libc.so` 或 app 原生库；null/空 lib 用 RTLD_DEFAULT），logcat tag `RatelNativeTrace` 打印寄存器
+参数与返回值（整数/指针；arm32 最多 4 参，arm64/x86_64 最多 8 参），最多 8 个符号。
+限制：不解析浮点/SIMD/结构体参数；热路径 libc 符号（如 clock_gettime）hook 可能死锁，优先
+hook app 自己的 so；真正的逐指令 trace 仍用独立工具（unidbg/Frida Stalker）。
 例：
 
 ```yaml
