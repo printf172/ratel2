@@ -108,6 +108,19 @@ final class ModuleLoader {
         }
     }
 
+    private static boolean sameCrc(File file, long expectedCrc) {
+        if (expectedCrc < 0) return true;
+        try (java.io.FileInputStream in = new java.io.FileInputStream(file)) {
+            java.util.zip.CRC32 crc = new java.util.zip.CRC32();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) crc.update(buf, 0, n);
+            return crc.getValue() == expectedCrc;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     /** 从模块 apk zip 提取条目到文件（大小一致跳过；Android 10+ 要求只读）。 */
     private static boolean extractZipEntry(File apk, String entryName, File out) throws Exception {
         try (ZipFile zip = RatelZip.open(apk)) {
@@ -115,7 +128,7 @@ final class ModuleLoader {
             if (entry == null) {
                 return false;
             }
-            if (out.exists() && out.length() == entry.getSize()) {
+            if (out.exists() && out.length() == entry.getSize() && sameCrc(out, entry.getCrc())) {
                 out.setReadOnly();
                 return true;
             }

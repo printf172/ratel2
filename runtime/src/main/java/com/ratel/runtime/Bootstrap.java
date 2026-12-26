@@ -181,13 +181,26 @@ public final class Bootstrap {
     }
 
     /** 释放 apk 内 asset 到文件（大小一致则跳过；ModuleLoader 复用）。 */
+    private static boolean crcMatches(File file, long expectedCrc) {
+        if (expectedCrc < 0) return true;
+        try (java.io.FileInputStream in = new java.io.FileInputStream(file)) {
+            java.util.zip.CRC32 crc = new java.util.zip.CRC32();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) crc.update(buf, 0, n);
+            return crc.getValue() == expectedCrc;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     static boolean extractAsset(String apkPath, String entryName, File out) {
         try (ZipFile zip = RatelZip.open(apkPath)) {
             ZipEntry entry = zip.getEntry(entryName);
             if (entry == null) {
                 return false;
             }
-            if (out.exists() && out.length() == entry.getSize()) {
+            if (out.exists() && out.length() == entry.getSize() && crcMatches(out, entry.getCrc())) {
                 out.setReadOnly(); // Android 10+ 拒绝加载可写 dex（升级自旧版可写文件的场景也覆盖）
                 return true;
             }
